@@ -1,0 +1,528 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Edit3,
+  Archive,
+  History,
+  GitCompare,
+  Calendar,
+  Clock,
+  Tag,
+  ExternalLink,
+  CheckCircle,
+} from 'lucide-react';
+import { useWorkspace } from '../context/WorkspaceContext';
+import { knowledgeApi } from '../api/knowledge';
+import { Modal } from '../components/Modal';
+import { LoadingSpinner } from '../components/Loading';
+import { Alert } from '../components/Alert';
+import { Badge } from '../components/Badge';
+
+export function KnowledgeDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { activeWorkspace, isEditor } = useWorkspace();
+
+  const [item, setItem] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [successMsg, setSuccessMsg] = useState(null);
+
+  // Edit Modal State
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editTags, setEditTags] = useState('');
+  const [editSources, setEditSources] = useState('');
+  const [editReviewDate, setEditReviewDate] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editError, setEditError] = useState(null);
+
+  // Historical Retrieval Filter State
+  const [cutoffTime, setCutoffTime] = useState('');
+  const [historicalData, setHistoricalData] = useState(null);
+  const [isCutoffLoading, setIsCutoffLoading] = useState(false);
+
+  // Compare Modal State
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [compareTargetId, setCompareTargetId] = useState('');
+  const [compareResult, setCompareResult] = useState(null);
+  const [isComparing, setIsComparing] = useState(false);
+
+  const fetchDetail = useCallback(async () => {
+    if (!activeWorkspace || !id) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await knowledgeApi.get(activeWorkspace.id, id);
+      setItem(data);
+      setEditTitle(data.title || '');
+      setEditContent(data.content || '');
+      setEditTags((data.tags || []).join(', '));
+      setEditSources((data.source_references || []).join(', '));
+      setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
+
+      // Also fetch full version history
+      const historyData = await knowledgeApi.getHistory(activeWorkspace.id, id);
+      setHistory(Array.isArray(historyData) ? historyData : []);
+    } catch (err) {
+      console.error('Failed to load knowledge item detail:', err);
+      setError(err.response?.data?.detail || 'Failed to load knowledge item');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeWorkspace, id]);
+
+  useEffect(() => {
+    fetchDetail();
+  }, [fetchDetail]);
+
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      setEditError('Title is required');
+      return;
+    }
+    setIsUpdating(true);
+    setEditError(null);
+
+    const tagsArray = editTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const sourcesArray = editSources
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const payload = {
+      title: editTitle.trim(),
+      content: editContent,
+      tags: tagsArray,
+      source_references: sourcesArray,
+      review_date: editReviewDate ? new Date(editReviewDate).toISOString() : null,
+    };
+
+    try {
+      const updated = await knowledgeApi.update(activeWorkspace.id, id, payload);
+      setSuccessMsg('Knowledge item updated! A new immutable version was created.');
+      setIsEditOpen(false);
+      // Navigate if ID changed due to versioning
+      if (updated.id && updated.id !== id) {
+        navigate(`/knowledge/${updated.id}`);
+      } else {
+        fetchDetail();
+      }
+    } catch (err) {
+      console.error('Update failed:', err);
+      setEditError(err.response?.data?.detail || 'Failed to update item');
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleArchive = async () => {
+    if (!confirm('Are you sure you want to archive this item?')) return;
+    try {
+      await knowledgeApi.archive(activeWorkspace.id, id);
+      setSuccessMsg('Item archived successfully');
+      fetchDetail();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to archive item');
+    }
+  };
+
+  const handleHistoricalRetrieval = async () => {
+    if (!cutoffTime) return;
+    setIsCutoffLoading(true);
+    try {
+      const res = await knowledgeApi.get(activeWorkspace.id, id, {
+        cutoff_time: new Date(cutoffTime).toISOString(),
+      });
+      setHistoricalData(res);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Historical record not found before cutoff time');
+    } finally {
+      setIsCutoffLoading(false);
+    }
+  };
+
+  const handleCompare = async () => {
+    if (!compareTargetId) return;
+    setIsComparing(true);
+    try {
+      const diff = await knowledgeApi.compare(activeWorkspace.id, id, compareTargetId);
+      setCompareResult(diff);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to generate version comparison');
+    } finally {
+      setIsComparing(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-8">
+        <LoadingSpinner text="Loading knowledge item..." />
+      </div>
+    );
+  }
+
+  if (error || !item) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto space-y-4">
+        <Alert type="error" message={error || 'Item not found'} />
+        <Link to="/knowledge" className="inline-flex items-center gap-2 text-sm text-blue-600 hover:underline">
+          <ArrowLeft className="w-4 h-4" /> Back to Knowledge Base
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+      {/* Top back button and action bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Link
+          to="/knowledge"
+          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-800 transition"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Knowledge Base
+        </Link>
+        <div className="flex items-center gap-2 flex-wrap">
+          {isEditor && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError(null);
+                  setIsEditOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition"
+              >
+                <Edit3 className="w-4 h-4" /> Edit Item
+              </button>
+              {!item.is_archived && (
+                <button
+                  type="button"
+                  onClick={handleArchive}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-medium transition"
+                >
+                  <Archive className="w-4 h-4" /> Archive
+                </button>
+              )}
+            </>
+          )}
+          {history.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCompareResult(null);
+                setIsCompareOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-medium transition"
+            >
+              <GitCompare className="w-4 h-4" /> Compare Versions
+            </button>
+          )}
+        </div>
+      </div>
+
+      {successMsg && <Alert type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Main Content Pane */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 space-y-6 shadow-sm">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap mb-2">
+                  <Badge variant="primary" size="md">
+                    Version {item.version_number || 1}
+                  </Badge>
+                  {item.is_archived && (
+                    <Badge variant="danger" size="md">
+                      Archived
+                    </Badge>
+                  )}
+                  {item.superseded_by_id && (
+                    <Badge variant="default" size="md">
+                      Superseded
+                    </Badge>
+                  )}
+                </div>
+                <h1 className="text-2xl font-bold text-slate-900">{item.title}</h1>
+              </div>
+            </div>
+
+            {/* Timestamps & Metadata */}
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 py-3 border-y border-slate-100">
+              <span className="flex items-center gap-1">
+                <Clock className="w-4 h-4 text-slate-400" /> Recorded:{' '}
+                {new Date(item.created_at).toLocaleString()}
+              </span>
+              {item.review_date && (
+                <span className="flex items-center gap-1 text-amber-700">
+                  <Calendar className="w-4 h-4" /> Review Due:{' '}
+                  {new Date(item.review_date).toLocaleDateString()}
+                </span>
+              )}
+            </div>
+
+            {/* Body Content */}
+            <div className="prose max-w-none text-slate-700 whitespace-pre-wrap leading-relaxed font-sans">
+              {item.content || <span className="italic text-slate-400">No content provided</span>}
+            </div>
+
+            {/* Tags & Sources */}
+            <div className="space-y-3 pt-6 border-t border-slate-100 text-sm">
+              <div>
+                <span className="font-semibold text-slate-700 block mb-1">Tags</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {item.tags && item.tags.length > 0 ? (
+                    item.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"
+                      >
+                        #{t}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400 text-xs">No tags specified</span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <span className="font-semibold text-slate-700 block mb-1">Source References</span>
+                <div className="flex flex-wrap gap-2">
+                  {item.source_references && item.source_references.length > 0 ? (
+                    item.source_references.map((s, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1 text-xs text-blue-600 bg-blue-50 px-2.5 py-1 rounded border border-blue-100"
+                      >
+                        <ExternalLink className="w-3 h-3" /> {s}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-slate-400 text-xs">No source references</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar: Version History & Cutoff Query */}
+        <div className="space-y-6">
+          {/* Historical Retrieval Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-blue-600" />
+              Historical Retrieval
+            </h2>
+            <p className="text-xs text-slate-500">
+              Query record state at a specific cutoff timestamp to reconstruct past knowledge.
+            </p>
+            <div className="space-y-2">
+              <input
+                type="datetime-local"
+                value={cutoffTime}
+                onChange={(e) => setCutoffTime(e.target.value)}
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500/20"
+              />
+              <button
+                type="button"
+                onClick={handleHistoricalRetrieval}
+                disabled={!cutoffTime || isCutoffLoading}
+                className="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition disabled:opacity-50"
+              >
+                {isCutoffLoading ? 'Retrieving...' : 'Retrieve as of Cutoff'}
+              </button>
+            </div>
+
+            {historicalData && (
+              <div className="mt-4 p-3 rounded-lg bg-blue-50/50 border border-blue-200 text-xs space-y-1">
+                <div className="font-semibold text-blue-900">Historical Snapshot:</div>
+                <div>Title: {historicalData.title}</div>
+                <div>Version: v{historicalData.version_number}</div>
+                <div>Timestamp: {new Date(historicalData.created_at).toLocaleString()}</div>
+                <div className="text-slate-600 line-clamp-3 mt-1 italic">"{historicalData.content}"</div>
+              </div>
+            )}
+          </div>
+
+          {/* Chronological Version History */}
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <History className="w-4 h-4 text-purple-600" />
+              Version Timeline ({history.length})
+            </h2>
+            <div className="space-y-3">
+              {history.map((v, index) => {
+                const isCurrent = v.id === item.id;
+                return (
+                  <div
+                    key={v.id}
+                    className={`p-3 rounded-lg border transition ${
+                      isCurrent
+                        ? 'border-blue-400 bg-blue-50/30'
+                        : 'border-slate-200 bg-slate-50/50 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-semibold text-xs text-slate-800">
+                        Version {v.version_number || index + 1}
+                      </span>
+                      {isCurrent ? (
+                        <span className="text-xs text-blue-600 font-medium">Current</span>
+                      ) : (
+                        <Link
+                          to={`/knowledge/${v.id}`}
+                          className="text-xs text-blue-600 hover:underline"
+                        >
+                          View
+                        </Link>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Recorded: {new Date(v.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Edit Modal (Creates New Version) */}
+      <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Knowledge Item (New Version)" maxWidth="max-w-2xl">
+        <form onSubmit={handleUpdate} className="space-y-4">
+          <div className="p-3 bg-blue-50 text-blue-800 rounded-lg text-xs leading-relaxed">
+            <strong>Immutable Versioning Notice:</strong> Edits never overwrite existing records. Submitting this form creates a new immutable version and preserves previous version history.
+          </div>
+
+          {editError && <Alert type="error" message={editError} onClose={() => setEditError(null)} />}
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Title <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Content</label>
+            <textarea
+              rows={6}
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Tags (comma separated)</label>
+              <input
+                type="text"
+                value={editTags}
+                onChange={(e) => setEditTags(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Review Date</label>
+              <input
+                type="date"
+                value={editReviewDate}
+                onChange={(e) => setEditReviewDate(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Source References</label>
+            <input
+              type="text"
+              value={editSources}
+              onChange={(e) => setEditSources(e.target.value)}
+              className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setIsEditOpen(false)}
+              className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isUpdating}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition disabled:opacity-50"
+            >
+              {isUpdating ? 'Saving New Version...' : 'Save As New Version'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Compare Modal */}
+      <Modal isOpen={isCompareOpen} onClose={() => setIsCompareOpen(false)} title="Compare Knowledge Versions" maxWidth="max-w-2xl">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Select another version from history to compare with current version (v{item.version_number}):
+          </p>
+          <div className="flex gap-2">
+            <select
+              value={compareTargetId}
+              onChange={(e) => setCompareTargetId(e.target.value)}
+              className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm"
+            >
+              <option value="">Select version to compare...</option>
+              {history
+                .filter((h) => h.id !== item.id)
+                .map((h) => (
+                  <option key={h.id} value={h.id}>
+                    v{h.version_number} — {new Date(h.created_at).toLocaleString()}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleCompare}
+              disabled={!compareTargetId || isComparing}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition disabled:opacity-50"
+            >
+              {isComparing ? 'Comparing...' : 'Compare'}
+            </button>
+          </div>
+
+          {compareResult && (
+            <div className="mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3 text-sm">
+              <h4 className="font-semibold text-slate-800">Comparison Output:</h4>
+              <div className="p-3 bg-white rounded border border-slate-100 font-mono text-xs whitespace-pre-wrap">
+                {JSON.stringify(compareResult, null, 2)}
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}

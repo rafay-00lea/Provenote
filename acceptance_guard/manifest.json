@@ -1,0 +1,143 @@
+{
+  "metadata": {
+    "project": "decision-knowledge-mvp",
+    "description": "Immutable Acceptance Test Baseline and Test Integrity Ledger",
+    "initialized_at": "2026-11-20T00:41:00Z",
+    "integrity_policy": {
+      "immutable_baseline": true,
+      "stop_on_tampering": true,
+      "violation_code": "TEST INTEGRITY VIOLATION",
+      "rules": [
+        "Never modify baseline test files to obtain a pass.",
+        "Never remove or weaken failing assertions.",
+        "Never report PASS for an unexecuted test.",
+        "Verify SHA256 hashes remain identical after every implementation task."
+      ]
+    }
+  },
+  "expected_results": {
+    "backend_pytest": {
+      "test_runner": "backend/.venv/Scripts/pytest.exe",
+      "command": "cd backend && .\\.venv\\Scripts\\pytest.exe tests -v",
+      "expected_total": 79,
+      "expected_passed": 79,
+      "expected_failed": 0,
+      "expected_skipped": 0,
+      "expected_exit_code": 0
+    },
+    "backend_live_e2e": {
+      "test_runner": "backend/.venv/Scripts/python.exe",
+      "command": "cd backend && .\\.venv\\Scripts\\python.exe test_live_e2e_integration.py",
+      "expected_total_checks": 12,
+      "expected_passed": 12,
+      "expected_failed": 0,
+      "expected_exit_code": 0
+    },
+    "frontend_vitest": {
+      "test_runner": "vitest",
+      "command": "npm --prefix frontend run test",
+      "expected_total": 13,
+      "expected_passed": 13,
+      "expected_failed": 0,
+      "expected_exit_code": 0
+    }
+  },
+  "baseline_files": {
+    "backend/tests/conftest.py": {
+      "sha256": "A1968D465BF7957641490CB8877CE5E885BBC699B7FF9F2DE6DC439399C93FFF",
+      "size_bytes": 2513,
+      "suite": "backend_pytest",
+      "description": "Pytest fixtures, in-memory SQLite isolation, and client overrides"
+    },
+    "backend/tests/test_ai_acceptance.py": {
+      "sha256": "1B3447A81FFAABAC4A403C472F5A50331A1E512D860351FD2DB4A3176536054A",
+      "size_bytes": 11580,
+      "suite": "backend_pytest",
+      "description": "Fixed acceptance tests AI-01 to AI-06 (evidence Q&A, citations, insufficient-evidence)"
+    },
+    "backend/tests/test_auth.py": {
+      "sha256": "E109B80F0F96088819729C730160BC5B00C476AF28A13910CAE4CC8137E1FC8E",
+      "size_bytes": 4530,
+      "suite": "backend_pytest",
+      "description": "Authentication and authorization base tests"
+    },
+    "backend/tests/test_auth_rbac_acceptance.py": {
+      "sha256": "BE577E73AF71E1107594291B2DAE3ECC676AB2110027C3F82D49B47301BA6DC3",
+      "size_bytes": 7854,
+      "suite": "backend_pytest",
+      "description": "Fixed acceptance tests RBAC 1-6 (workspace boundaries and role enforcement)"
+    },
+    "backend/tests/test_decisions.py": {
+      "sha256": "0BC1FFDF5D6D45EEEDD0543DAB1BAFAF3AE923811B7E7743F69A57AB779640A3",
+      "size_bytes": 17508,
+      "suite": "backend_pytest",
+      "description": "Decision records CRUD, evidence, and audit logs (DM-01 to DM-10)"
+    },
+    "backend/tests/test_decision_provenance.py": {
+      "sha256": "99D842FBF45801F8D0B1D58D4304F3F0095F1425EF4E471C52099841ADD4B259",
+      "size_bytes": 13536,
+      "suite": "backend_pytest",
+      "description": "Decision provenance acceptance tests DR-01 to DR-07"
+    },
+    "backend/tests/test_foundation.py": {
+      "sha256": "8AC410CD4D8B390A225A288DD6AA498336A5C7D57DCD66071711E7B1932E7EB2",
+      "size_bytes": 7250,
+      "suite": "backend_pytest",
+      "description": "Database connectivity, foundation tables, and relationship integrity"
+    },
+    "backend/tests/test_knowledge.py": {
+      "sha256": "EEDA7BEA1E8111DE419831FBF3771AC41055DB2EBE9812ED9BBBEB17C7BF38AB",
+      "size_bytes": 12544,
+      "suite": "backend_pytest",
+      "description": "Knowledge management core and versioning tests 1-10"
+    },
+    "backend/tests/test_knowledge_management.py": {
+      "sha256": "13259088530E36A63C8B9F4CB00E484694C3E19347F8410BEE0A60A934AF30DB",
+      "size_bytes": 9429,
+      "suite": "backend_pytest",
+      "description": "Knowledge management acceptance tests KM-01 to KM-06"
+    },
+    "backend/tests/test_stale_conflict_acceptance.py": {
+      "sha256": "C483C1585418D25CFE362DDC42A78F7156B66F6016E394FE49112AB91CF59C0B",
+      "size_bytes": 13072,
+      "suite": "backend_pytest",
+      "description": "Staleness and conflict review acceptance tests SC-01 to SC-06"
+    },
+    "backend/tests/test_version_history_acceptance.py": {
+      "sha256": "C75818D16ECC6E9FDA455270556DF4182AA9F35C5282112D4DA874D8AB98778A",
+      "size_bytes": 13868,
+      "suite": "backend_pytest",
+      "description": "Version history and historical retrieval acceptance tests VH-01 to VH-08"
+    },
+    "backend/tests/test_workspaces.py": {
+      "sha256": "38337209D93D7FF9BF73329A2C18750503B949ADB2B34980BB6029B8F6896E7D",
+      "size_bytes": 6219,
+      "suite": "backend_pytest",
+      "description": "Personal and team workspace CRUD, permissions, and members"
+    },
+    "backend/tests/__init__.py": {
+      "sha256": "657DF75DAE777574DB7B94E81E19B39A885FFAAB0740219EE2CAAD1FBA3412C4",
+      "size_bytes": 55,
+      "suite": "backend_pytest",
+      "description": "Package init for backend tests"
+    },
+    "backend/test_live_e2e_integration.py": {
+      "sha256": "831587225B3B3B35D89617913F090E25F786B958C5955C6B10F3C04AAAB1A85B",
+      "size_bytes": 16086,
+      "suite": "backend_live_e2e",
+      "description": "Live 12-point end-to-end integration test against PostgreSQL"
+    },
+    "frontend/src/test/frontend.test.jsx": {
+      "sha256": "2525937A65D436BC8CCC02193C2244C3786BA88B816F1179D8E9839E01CB5C40",
+      "size_bytes": 13913,
+      "suite": "frontend_vitest",
+      "description": "Frontend component and user interaction integration tests"
+    },
+    "frontend/src/test/setup.js": {
+      "sha256": "27B9E0F69D156C680FF63560E58A12C01A4ABEC1BDB4756534C93E13C1F278EA",
+      "size_bytes": 35,
+      "suite": "frontend_vitest",
+      "description": "Vitest test environment setup"
+    }
+  }
+}
