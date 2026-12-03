@@ -5,6 +5,7 @@ from app.core.security import get_password_hash, verify_password
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole, WorkspaceType
 from app.schemas.user import UserCreate
+from app.services.audit_service import emit_audit_event
 
 class AuthService:
     @staticmethod
@@ -50,6 +51,19 @@ class AuthService:
             joined_at=now,
         )
         session.add(member)
+
+        # Audit: user registration (FR-117). No email/password stored in details.
+        emit_audit_event(
+            session=session,
+            workspace_id=personal_ws.id,
+            action="user_registered",
+            changed_by=user.id,
+            target_type="auth",
+            target_id=user.id,
+            outcome="success",
+            details={"role": WorkspaceRole.OWNER.value, "workspace_type": WorkspaceType.PERSONAL.value},
+        )
+
         session.commit()
         session.refresh(user)
         return user
@@ -62,3 +76,9 @@ class AuthService:
         if not verify_password(password, user.hashed_password):
             return None
         return user
+
+    @staticmethod
+    def find_user_by_email(session: Session, email: str) -> User | None:
+        """Lookup user by email without revealing existence to the caller's response.
+        Used ONLY for internal audit logging on login failure (not exposed in responses)."""
+        return session.exec(select(User).where(User.email == email.lower())).first()

@@ -8,6 +8,7 @@ from app.core.db import get_session
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole
+from app.services.audit_service import emit_isolated_audit_event
 
 # Security logger
 logger = logging.getLogger("security")
@@ -70,6 +71,16 @@ def get_current_user(
         )
     
     if not user.is_active:
+        emit_isolated_audit_event(
+            session=session,
+            workspace_id=None,
+            action="access_denied",
+            changed_by=user.id,
+            target_type="auth",
+            target_id=user.id,
+            outcome="denied",
+            details={"reason": "account_inactive"},
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
@@ -92,6 +103,16 @@ def require_workspace_access(
         # Fetch workspace
         workspace = session.get(Workspace, workspace_id)
         if not workspace:
+            emit_isolated_audit_event(
+                session=session,
+                workspace_id=None,
+                action="access_denied",
+                changed_by=current_user.id,
+                target_type="workspace",
+                target_id=workspace_id,
+                outcome="denied",
+                details={"reason": "workspace_not_found", "required_role": required_role.value},
+            )
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Workspace not found",
@@ -115,6 +136,16 @@ def require_workspace_access(
             logger.warning(
                 f"Unauthorized workspace access: user '{current_user.id}' attempted to access workspace '{workspace_id}' without membership"
             )
+            emit_isolated_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="access_denied",
+                changed_by=current_user.id,
+                target_type="workspace",
+                target_id=workspace_id,
+                outcome="denied",
+                details={"reason": "not_a_member", "required_role": required_role.value},
+            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this workspace",
@@ -126,6 +157,20 @@ def require_workspace_access(
         if user_level < required_level:
             logger.warning(
                 f"Unauthorized action: user '{current_user.id}' has role '{role_value}' but required '{required_role.value}' for workspace '{workspace_id}'"
+            )
+            emit_isolated_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="access_denied",
+                changed_by=current_user.id,
+                target_type="workspace",
+                target_id=workspace_id,
+                outcome="denied",
+                details={
+                    "reason": "insufficient_role",
+                    "role": role_value,
+                    "required_role": required_role.value,
+                },
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

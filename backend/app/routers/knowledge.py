@@ -4,7 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from sqlmodel import Session
 from app.core.db import get_session
-from app.core.deps import require_workspace_access
+from app.core.deps import get_current_user, require_workspace_access
+from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole
 from app.schemas.knowledge import (
     KnowledgeItemCreate,
@@ -30,10 +31,13 @@ def create_knowledge_item(
     workspace_id: uuid.UUID,
     item_in: KnowledgeItemCreate,
     auth_context: Annotated[tuple[Workspace, WorkspaceMember], Depends(require_workspace_access(WorkspaceRole.EDITOR))],
+    current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_session)],
 ) -> KnowledgeItemRead:
     """Create a new knowledge item in the workspace (Version 1). Requires EDITOR or OWNER role."""
-    item = KnowledgeService.create_item(session, workspace_id, item_in)
+    item = KnowledgeService.create_item(
+        session, workspace_id, item_in, changed_by=current_user.id
+    )
     return _to_read(item)
 
 @router.get("/", response_model=list[KnowledgeItemRead])
@@ -90,13 +94,16 @@ def update_knowledge_item(
     item_id: uuid.UUID,
     update_in: KnowledgeItemUpdate,
     auth_context: Annotated[tuple[Workspace, WorkspaceMember], Depends(require_workspace_access(WorkspaceRole.EDITOR))],
+    current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_session)],
 ) -> KnowledgeItemRead:
     """
     Update a knowledge item by creating a new version.
     The previous version is marked superseded and permanently preserved. Requires EDITOR or OWNER.
     """
-    new_item = KnowledgeService.update_item(session, workspace_id, item_id, update_in)
+    new_item = KnowledgeService.update_item(
+        session, workspace_id, item_id, update_in, changed_by=current_user.id
+    )
     return _to_read(new_item)
 
 @router.get("/{item_id}/history", response_model=list[KnowledgeItemRead])
@@ -194,8 +201,11 @@ def archive_knowledge_item(
     workspace_id: uuid.UUID,
     item_id: uuid.UUID,
     auth_context: Annotated[tuple[Workspace, WorkspaceMember], Depends(require_workspace_access(WorkspaceRole.EDITOR))],
+    current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_session)],
 ) -> KnowledgeItemRead:
     """Archive a knowledge item. Requires EDITOR or OWNER role. This is a metadata-only operation."""
-    archived = KnowledgeService.archive_item(session, workspace_id, item_id)
+    archived = KnowledgeService.archive_item(
+        session, workspace_id, item_id, changed_by=current_user.id
+    )
     return _to_read(archived)

@@ -49,6 +49,10 @@ class DecisionService:
             changed_by=current_user.id,
             details=f"Decision created with initial status '{decision.status}'",
             created_at=now,
+            occurred_at=now,
+            target_type="decision",
+            target_id=decision.id,
+            outcome="success",
         )
         session.add(audit)
         session.commit()
@@ -173,6 +177,10 @@ class DecisionService:
                 changed_by=current_user.id,
                 details=f"Decision details updated: {'; '.join(changes)}",
                 created_at=now,
+                occurred_at=now,
+                target_type="decision",
+                target_id=decision.id,
+                outcome="success",
             )
             session.add(audit)
             session.commit()
@@ -206,6 +214,10 @@ class DecisionService:
                 changed_by=current_user.id,
                 details=f"Status changed from '{old_status}' to '{new_status}'",
                 created_at=now,
+                occurred_at=now,
+                target_type="decision",
+                target_id=decision.id,
+                outcome="success",
             )
             session.add(audit)
             session.commit()
@@ -271,6 +283,10 @@ class DecisionService:
             changed_by=current_user.id,
             details=f"Attached evidence from '{knowledge_item.title}' (version {knowledge_item.version_number})",
             created_at=now,
+            occurred_at=now,
+            target_type="decision",
+            target_id=decision.id,
+            outcome="success",
         )
         session.add(audit)
         session.commit()

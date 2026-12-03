@@ -11,6 +11,7 @@ from app.schemas.knowledge import (
     KnowledgeItemUpdate,
     KnowledgeVersionDiffRead,
 )
+from app.services.audit_service import emit_audit_event
 
 
 def _serialize_list(values: list[str]) -> str:
@@ -92,7 +93,8 @@ def _item_to_read(item: KnowledgeItem) -> KnowledgeItemRead:
 class KnowledgeService:
     @staticmethod
     def create_item(
-        session: Session, workspace_id: uuid.UUID, item_in: KnowledgeItemCreate
+        session: Session, workspace_id: uuid.UUID, item_in: KnowledgeItemCreate,
+        changed_by: uuid.UUID | None = None,
     ) -> KnowledgeItem:
         now = datetime.now(timezone.utc)
         item_id = uuid.uuid4()
@@ -115,6 +117,21 @@ class KnowledgeService:
             updated_at=now,
         )
         session.add(item)
+        session.flush()
+
+        # Audit: knowledge item created (FR-117). Body text is NOT stored.
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="knowledge_created",
+                changed_by=changed_by,
+                target_type="knowledge",
+                target_id=item.id,
+                outcome="success",
+                details={"version_number": item.version_number, "status": "active"},
+            )
+
         session.commit()
         session.refresh(item)
         return item
@@ -143,6 +160,7 @@ class KnowledgeService:
         workspace_id: uuid.UUID,
         item_id: uuid.UUID,
         update_in: KnowledgeItemUpdate,
+        changed_by: uuid.UUID | None = None,
     ) -> KnowledgeItem:
         current_item = KnowledgeService.get_item(session, workspace_id, item_id)
 
@@ -181,6 +199,19 @@ class KnowledgeService:
         current_item.valid_until = now
         current_item.updated_at = now
         session.add(current_item)
+
+        # Audit: knowledge item updated (FR-117). Body text is NOT stored.
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="knowledge_updated",
+                changed_by=changed_by,
+                target_type="knowledge",
+                target_id=new_item.id,
+                outcome="success",
+                details={"version_number": new_item.version_number},
+            )
 
         session.commit()
         session.refresh(new_item)
@@ -375,6 +406,7 @@ class KnowledgeService:
         session: Session,
         workspace_id: uuid.UUID,
         item_id: uuid.UUID,
+        changed_by: uuid.UUID | None = None,
     ) -> KnowledgeItem:
         """Archive the latest version of a knowledge item lineage.
         This is a metadata operation — it does NOT create a new version."""
@@ -389,6 +421,20 @@ class KnowledgeService:
         latest.is_archived = True
         latest.updated_at = datetime.now(timezone.utc)
         session.add(latest)
+
+        # Audit: knowledge item archived (FR-117). Body text is NOT stored.
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="knowledge_archived",
+                changed_by=changed_by,
+                target_type="knowledge",
+                target_id=latest.id,
+                outcome="success",
+                details={"version_number": latest.version_number, "status": "archived"},
+            )
+
         session.commit()
         session.refresh(latest)
         return latest

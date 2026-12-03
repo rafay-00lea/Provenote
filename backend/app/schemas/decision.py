@@ -99,6 +99,30 @@ class AuditEventRead(BaseModel):
     details: str
     created_at: datetime
 
+
+class WorkspaceAuditEventRead(BaseModel):
+    """Workspace audit log item for GET /api/workspaces/{id}/audit (FR-117).
+    Returns actor_id (no email) and occurred_at."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID | None = None
+    actor_id: uuid.UUID
+    action: str
+    target_type: str | None = None
+    target_id: uuid.UUID | None = None
+    outcome: str | None = None
+    details: str
+    occurred_at: datetime
+
+
+class WorkspaceAuditLogPage(BaseModel):
+    """Paginated response for GET /api/workspaces/{id}/audit (FR-117)."""
+    total: int
+    items: list[WorkspaceAuditEventRead]
+    limit: int
+    offset: int
+
 class DecisionRead(DecisionBase):
     model_config = ConfigDict(from_attributes=True)
 

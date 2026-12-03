@@ -12,6 +12,7 @@ from app.schemas.workspace import (
     WorkspaceRead,
     WorkspaceUpdate,
 )
+from app.services.audit_service import emit_audit_event
 
 class WorkspaceService:
     @staticmethod
@@ -35,6 +36,19 @@ class WorkspaceService:
             joined_at=now,
         )
         session.add(member)
+
+        # Audit: workspace created (FR-117)
+        emit_audit_event(
+            session=session,
+            workspace_id=workspace.id,
+            action="workspace_created",
+            changed_by=owner.id,
+            target_type="workspace",
+            target_id=workspace.id,
+            outcome="success",
+            details={"workspace_type": workspace_in.type.value},
+        )
+
         session.commit()
         session.refresh(workspace)
         return workspace
@@ -117,21 +131,38 @@ class WorkspaceService:
 
     @staticmethod
     def update_workspace(
-        session: Session, workspace: Workspace, update_in: WorkspaceUpdate
+        session: Session, workspace: Workspace, update_in: WorkspaceUpdate, changed_by: uuid.UUID | None = None
     ) -> Workspace:
+        updated_fields: list[str] = []
         if update_in.name is not None:
             workspace.name = update_in.name
+            updated_fields.append("name")
         if update_in.description is not None:
             workspace.description = update_in.description
+            updated_fields.append("description")
         workspace.updated_at = datetime.now(timezone.utc)
         session.add(workspace)
+
+        # Audit: workspace updated (FR-117) — field names only, no free text
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace.id,
+                action="workspace_updated",
+                changed_by=changed_by,
+                target_type="workspace",
+                target_id=workspace.id,
+                outcome="success",
+                details={"updated_fields": updated_fields} if updated_fields else None,
+            )
+
         session.commit()
         session.refresh(workspace)
         return workspace
 
     @staticmethod
     def add_member(
-        session: Session, workspace_id: uuid.UUID, member_in: WorkspaceMemberAdd
+        session: Session, workspace_id: uuid.UUID, member_in: WorkspaceMemberAdd, changed_by: uuid.UUID | None = None
     ) -> WorkspaceMember:
         target_user = None
         if member_in.user_id:
@@ -168,13 +199,27 @@ class WorkspaceService:
             joined_at=datetime.now(timezone.utc),
         )
         session.add(new_member)
+
+        # Audit: member added (FR-117)
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="member_added",
+                changed_by=changed_by,
+                target_type="workspace_member",
+                target_id=target_user.id,
+                outcome="success",
+                details={"role": member_in.role.value},
+            )
+
         session.commit()
         session.refresh(new_member)
         return new_member
 
     @staticmethod
     def remove_member(
-        session: Session, workspace: Workspace, user_id: uuid.UUID
+        session: Session, workspace: Workspace, user_id: uuid.UUID, changed_by: uuid.UUID | None = None
     ) -> None:
         if workspace.owner_id == user_id:
             raise HTTPException(
@@ -195,5 +240,20 @@ class WorkspaceService:
                 detail="Member not found in this workspace",
             )
 
+        removed_role = member.role
         session.delete(member)
+
+        # Audit: member removed (FR-117)
+        if changed_by is not None:
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace.id,
+                action="member_removed",
+                changed_by=changed_by,
+                target_type="workspace_member",
+                target_id=user_id,
+                outcome="success",
+                details={"previous_role": removed_role},
+            )
+
         session.commit()

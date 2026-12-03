@@ -9,6 +9,8 @@ from app.schemas.decision import (
     DecisionUpdate,
     EvidenceCreate,
     EvidenceRead,
+    WorkspaceAuditEventRead,
+    WorkspaceAuditLogPage,
 )
 from app.schemas.knowledge import (
     KnowledgeItemCreate,
@@ -56,6 +58,8 @@ __all__ = [
     "EvidenceCreate",
     "EvidenceRead",
     "AuditEventRead",
+    "WorkspaceAuditEventRead",
+    "WorkspaceAuditLogPage",
     "DecisionRead",
     "DecisionDetailRead",
     "AICitation",
