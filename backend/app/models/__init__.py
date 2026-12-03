@@ -1,3 +1,4 @@
+from app.models.ai import AIFeedback, AIInteraction, AIInteractionSource
 from app.models.contradiction import (
     ContradictionCandidate,
     ContradictionConfidence,
@@ -74,4 +75,7 @@ __all__ = [
     "RelationshipType",
     "RelationshipEntityType",
     "RelationshipOrigin",
+    "AIInteraction",
+    "AIInteractionSource",
+    "AIFeedback",
 ]

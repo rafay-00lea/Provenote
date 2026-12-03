@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, Send, Sparkles, BookOpen, AlertCircle, CheckCircle, ShieldAlert, FileText } from 'lucide-react';
+import {
+  Bot,
+  Send,
+  Sparkles,
+  BookOpen,
+  AlertCircle,
+  CheckCircle,
+  ShieldAlert,
+  FileText,
+  ThumbsUp,
+  ThumbsDown,
+  Flag,
+} from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { aiApi } from '../api/ai';
 import { LoadingSpinner } from '../components/Loading';
@@ -10,9 +22,14 @@ import { Badge } from '../components/Badge';
 export function AIAssistantPage() {
   const { activeWorkspace } = useWorkspace();
   const [question, setQuestion] = useState('');
+  const [scopeType, setScopeType] = useState('workspace');
+  const [scopeTag, setScopeTag] = useState('');
+  const [scopeId, setScopeId] = useState('');
+  const [asOf, setAsOf] = useState('');
   const [response, setResponse] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [feedbackStatus, setFeedbackStatus] = useState(null);
 
   const sampleQuestions = [
     'What database engine is selected for the MVP and why?',
@@ -28,9 +45,24 @@ export function AIAssistantPage() {
     setIsLoading(true);
     setError(null);
     setResponse(null);
+    setFeedbackStatus(null);
 
     try {
-      const data = await aiApi.ask(activeWorkspace.id, q.trim());
+      const options = {};
+      if (scopeType && scopeType !== 'workspace') options.scope_type = scopeType;
+      if ((scopeType === 'tag' || scopeType === 'notebook') && scopeTag.trim()) {
+        options.scope_tag = scopeTag.trim();
+      }
+      if ((scopeType === 'note' || scopeType === 'decision') && scopeId.trim()) {
+        options.scope_id = scopeId.trim();
+      }
+      if (asOf) {
+        options.as_of = new Date(asOf).toISOString();
+      }
+      const data =
+        Object.keys(options).length > 0
+          ? await aiApi.ask(activeWorkspace.id, q.trim(), options)
+          : await aiApi.ask(activeWorkspace.id, q.trim());
       setResponse(data);
       if (forcedQuestion) setQuestion(forcedQuestion);
     } catch (err) {
@@ -40,6 +72,22 @@ export function AIAssistantPage() {
       setError(detail);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleFeedback = async (rating, unsupportedClaim = false) => {
+    if (!activeWorkspace || !response?.interaction_id) return;
+    try {
+      await aiApi.submitFeedback(activeWorkspace.id, response.interaction_id, {
+        rating,
+        unsupported_claim: unsupportedClaim,
+        notes: unsupportedClaim ? 'User reported unsupported claim' : '',
+      });
+      setFeedbackStatus(
+        unsupportedClaim ? 'Unsupported claim reported.' : `Feedback (${rating}) recorded.`
+      );
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to submit feedback');
     }
   };
 
@@ -72,6 +120,46 @@ export function AIAssistantPage() {
           <label className="block text-sm font-semibold text-slate-800">
             Ask a question about this workspace:
           </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <select
+              aria-label="AI scope"
+              value={scopeType}
+              onChange={(e) => setScopeType(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-slate-200 bg-white"
+            >
+              <option value="workspace">Scope: Whole Workspace</option>
+              <option value="note">Scope: Specific Note</option>
+              <option value="tag">Scope: Tag / Notebook</option>
+              <option value="decision">Scope: Specific Decision</option>
+            </select>
+            {(scopeType === 'tag' || scopeType === 'notebook') && (
+              <input
+                type="text"
+                aria-label="Scope tag"
+                value={scopeTag}
+                onChange={(e) => setScopeTag(e.target.value)}
+                placeholder="Enter tag name..."
+                className="px-3 py-2 rounded-lg border border-slate-200"
+              />
+            )}
+            {(scopeType === 'note' || scopeType === 'decision') && (
+              <input
+                type="text"
+                aria-label="Scope record ID"
+                value={scopeId}
+                onChange={(e) => setScopeId(e.target.value)}
+                placeholder={`Enter ${scopeType} UUID...`}
+                className="px-3 py-2 rounded-lg border border-slate-200 font-mono"
+              />
+            )}
+            <input
+              type="datetime-local"
+              aria-label="As-of time cutoff"
+              value={asOf}
+              onChange={(e) => setAsOf(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-slate-200"
+            />
+          </div>
           <div className="relative">
             <textarea
               rows={3}
@@ -149,10 +237,15 @@ export function AIAssistantPage() {
                 <Sparkles className="w-5 h-5 text-indigo-600" />
                 <h2 className="text-base font-semibold text-slate-900">Generated Answer</h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Badge variant={response.has_sufficient_evidence ? 'success' : 'warning'}>
                   {response.has_sufficient_evidence ? 'Evidence Supported' : 'Insufficient Evidence'}
                 </Badge>
+                {response.validated_sources && response.has_sufficient_evidence && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle className="w-3.5 h-3.5" /> Validated sources
+                  </span>
+                )}
                 {response.model_used && (
                   <span className="text-xs text-slate-400 font-mono">[{response.model_used}]</span>
                 )}
@@ -162,6 +255,38 @@ export function AIAssistantPage() {
             <div className="prose max-w-none text-slate-800 whitespace-pre-wrap leading-relaxed text-sm bg-slate-50/50 p-4 rounded-lg border border-slate-100">
               {response.answer}
             </div>
+
+            {response.interaction_id && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500">Rate answer:</span>
+                  <button
+                    type="button"
+                    onClick={() => handleFeedback('up', false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 hover:bg-emerald-50 text-slate-700"
+                    aria-label="Thumbs up"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" /> Helpful
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleFeedback('down', false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 hover:bg-rose-50 text-slate-700"
+                    aria-label="Thumbs down"
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" /> Not helpful
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleFeedback('down', true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> Report unsupported claim
+                  </button>
+                </div>
+                {feedbackStatus && <span className="text-emerald-700 font-medium">{feedbackStatus}</span>}
+              </div>
+            )}
           </div>
 
           {/* Citations & Evidence Provenance */}
@@ -189,7 +314,11 @@ export function AIAssistantPage() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <Link
-                        to={c.item_type === 'decision' ? `/decisions/${c.id}` : `/knowledge/${c.id}`}
+                        to={
+                          c.item_type === 'decision' || c.entity_type === 'decision_record'
+                            ? `/decisions/${c.id}`
+                            : `/knowledge/${c.id}`
+                        }
                         className="text-sm font-semibold text-blue-600 hover:underline flex items-center gap-1.5"
                       >
                         <FileText className="w-4 h-4 text-slate-400 shrink-0" />

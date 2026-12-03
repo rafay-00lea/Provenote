@@ -20,6 +20,7 @@ import { knowledgeApi } from '../api/knowledge';
 import { tasksApi } from '../api/tasks';
 import { gapsApi } from '../api/gaps';
 import { evolutionApi } from '../api/evolution';
+import { aiApi } from '../api/ai';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -45,6 +46,9 @@ export function DecisionDetailPage() {
 
   // Status Change State
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+  const [summaryData, setSummaryData] = useState(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
 
   // Attach Evidence Modal State
   const [isAttachOpen, setIsAttachOpen] = useState(false);
@@ -168,6 +172,24 @@ export function DecisionDetailPage() {
     }
   };
 
+  const handleSummarizeDecision = async () => {
+    setIsSummaryOpen(true);
+    setIsSummarizing(true);
+    setSummaryData(null);
+    try {
+      const res = await aiApi.summarize(activeWorkspace.id, {
+        scope_type: 'decision',
+        scope_id: decision.id,
+      });
+      setSummaryData(res);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to generate AI summary');
+      setIsSummaryOpen(false);
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-8">
@@ -198,6 +220,13 @@ export function DecisionDetailPage() {
           <ArrowLeft className="w-4 h-4" /> Back to Decision Records
         </Link>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSummarizeDecision}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition"
+          >
+            Summarize (AI)
+          </button>
           {isEditor && (
             <>
               <button
@@ -640,6 +669,35 @@ export function DecisionDetailPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* AI Summary Modal (FR-069) */}
+      <Modal isOpen={isSummaryOpen} onClose={() => setIsSummaryOpen(false)} title="AI-Generated Summary" maxWidth="max-w-xl">
+        {isSummarizing ? (
+          <LoadingSpinner text="Generating cited AI summary..." />
+        ) : summaryData ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Badge variant="primary" size="xs">{summaryData.label || 'AI-generated summary'}</Badge>
+              {summaryData.validated_sources && (
+                <Badge variant="success" size="xs">Validated sources</Badge>
+              )}
+            </div>
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap">
+              {summaryData.summary}
+            </div>
+            {summaryData.citations?.length > 0 && (
+              <div className="space-y-1.5 text-xs">
+                <div className="font-semibold text-slate-700">Citations:</div>
+                {summaryData.citations.map((c) => (
+                  <Link key={c.id} to={`/decisions/${c.id}`} className="block text-blue-600 hover:underline">
+                    {c.title}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

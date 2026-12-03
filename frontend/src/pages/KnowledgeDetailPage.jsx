@@ -21,6 +21,7 @@ import { decisionsApi } from '../api/decisions';
 import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
 import { evolutionApi } from '../api/evolution';
+import { aiApi } from '../api/ai';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -72,6 +73,9 @@ export function KnowledgeDetailPage() {
   const [isScanningTasks, setIsScanningTasks] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
   const [convertTitle, setConvertTitle] = useState('');
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
+  const [summaryData, setSummaryData] = useState(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
 
   const fetchDetail = useCallback(async () => {
     if (!activeWorkspace || !id) return;
@@ -288,6 +292,24 @@ export function KnowledgeDetailPage() {
     }
   };
 
+  const handleSummarizeNote = async () => {
+    setIsSummaryOpen(true);
+    setIsSummarizing(true);
+    setSummaryData(null);
+    try {
+      const res = await aiApi.summarize(activeWorkspace.id, {
+        scope_type: 'note',
+        scope_id: item.root_item_id || item.id,
+      });
+      setSummaryData(res);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to generate AI summary');
+      setIsSummaryOpen(false);
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-8">
@@ -379,6 +401,13 @@ export function KnowledgeDetailPage() {
               <GitCompare className="w-4 h-4" /> Compare Versions
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleSummarizeNote}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-medium transition"
+          >
+            <Sparkles className="w-4 h-4 text-indigo-600" /> Summarize (AI)
+          </button>
         </div>
       </div>
 
@@ -802,6 +831,35 @@ export function KnowledgeDetailPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* AI Summary Modal (FR-069) */}
+      <Modal isOpen={isSummaryOpen} onClose={() => setIsSummaryOpen(false)} title="AI-Generated Summary" maxWidth="max-w-xl">
+        {isSummarizing ? (
+          <LoadingSpinner text="Generating cited AI summary..." />
+        ) : summaryData ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Badge variant="primary" size="xs">{summaryData.label || 'AI-generated summary'}</Badge>
+              {summaryData.validated_sources && (
+                <Badge variant="success" size="xs">Validated sources</Badge>
+              )}
+            </div>
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap">
+              {summaryData.summary}
+            </div>
+            {summaryData.citations?.length > 0 && (
+              <div className="space-y-1.5 text-xs">
+                <div className="font-semibold text-slate-700">Citations:</div>
+                {summaryData.citations.map((c) => (
+                  <Link key={c.id} to={`/knowledge/${c.id}`} className="block text-blue-600 hover:underline">
+                    {c.title} (v{c.version_number || 1})
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );
