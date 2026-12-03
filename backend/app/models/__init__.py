@@ -1,3 +1,11 @@
+from app.models.contradiction import (
+    ContradictionCandidate,
+    ContradictionConfidence,
+    ContradictionMethod,
+    ContradictionReview,
+    ContradictionStatus,
+    ContradictionType,
+)
 from app.models.decision import AuditEvent, DecisionRecord, DecisionStatus, EvidenceReference
 from app.models.knowledge import KnowledgeItem, KnowledgeVersion
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
@@ -45,4 +53,10 @@ __all__ = [
     "TaskStatus",
     "TaskSuggestion",
     "TaskSuggestionStatus",
+    "ContradictionCandidate",
+    "ContradictionConfidence",
+    "ContradictionMethod",
+    "ContradictionReview",
+    "ContradictionStatus",
+    "ContradictionType",
 ]

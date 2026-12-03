@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime
 from typing import Annotated
@@ -13,7 +14,10 @@ from app.schemas.knowledge import (
     KnowledgeItemUpdate,
     KnowledgeVersionDiffRead,
 )
+from app.services.contradiction_service import ContradictionService
 from app.services.knowledge_service import KnowledgeService, _item_to_read
+
+logger = logging.getLogger("contradictions")
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/knowledge",
@@ -38,6 +42,12 @@ def create_knowledge_item(
     item = KnowledgeService.create_item(
         session, workspace_id, item_in, changed_by=current_user.id
     )
+    try:
+        ContradictionService.scan_workspace(
+            session, workspace_id, note_id=item.id, current_user=current_user
+        )
+    except Exception:
+        logger.exception("Post-save contradiction scan failed on create without blocking note save")
     return _to_read(item)
 
 @router.get("/", response_model=list[KnowledgeItemRead])
@@ -104,6 +114,12 @@ def update_knowledge_item(
     new_item = KnowledgeService.update_item(
         session, workspace_id, item_id, update_in, changed_by=current_user.id
     )
+    try:
+        ContradictionService.scan_workspace(
+            session, workspace_id, note_id=new_item.id, current_user=current_user
+        )
+    except Exception:
+        logger.exception("Post-save contradiction scan failed on update without blocking note save")
     return _to_read(new_item)
 
 @router.get("/{item_id}/history", response_model=list[KnowledgeItemRead])

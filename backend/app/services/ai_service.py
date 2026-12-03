@@ -49,6 +49,11 @@ class BaseAIProvider(ABC):
         Returns plain task-description strings (never auto-persisted)."""
         return []
 
+    def classify_contradiction(self, statement_a: str, statement_b: str) -> dict[str, Any]:
+        """Classify whether two statement excerpts conflict.
+        Returns dict with keys: contradicts (bool), confidence (low|medium|high), explanation (str)."""
+        return {"contradicts": False, "confidence": "low", "explanation": ""}
+
 
 class MockAIProvider(BaseAIProvider):
     """Configurable mock AI provider for offline use, tests, and controlled fixtures."""
@@ -59,6 +64,7 @@ class MockAIProvider(BaseAIProvider):
         self.error_message: str = "AI provider rate limit reached or service unavailable"
         self.fixed_response: str | None = None
         self.fixed_task_suggestions: list[str] | None = None
+        self.fixed_contradiction_result: dict[str, Any] | None = None
         self.recorded_calls: list[dict[str, Any]] = []
 
     def reset(self) -> None:
@@ -66,6 +72,7 @@ class MockAIProvider(BaseAIProvider):
         self.error_message = "AI provider rate limit reached or service unavailable"
         self.fixed_response = None
         self.fixed_task_suggestions = None
+        self.fixed_contradiction_result = None
         self.recorded_calls = []
 
     def generate_answer(
@@ -118,6 +125,29 @@ class MockAIProvider(BaseAIProvider):
                 if cleaned:
                     suggestions.append(cleaned)
         return suggestions[:5]
+
+    def classify_contradiction(self, statement_a: str, statement_b: str) -> dict[str, Any]:
+        if self.should_fail:
+            raise AIProviderError(self.error_message)
+        self.recorded_calls.append(
+            {
+                "mode": "classify_contradiction",
+                "statement_a": statement_a,
+                "statement_b": statement_b,
+            }
+        )
+        if self.fixed_contradiction_result is not None:
+            return dict(self.fixed_contradiction_result)
+        low_a, low_b = statement_a.lower(), statement_b.lower()
+        opposites = [("use", "not use"), ("enable", "disable"), ("allow", "forbid"), ("always", "never")]
+        for x, y in opposites:
+            if (x in low_a and y in low_b) or (y in low_a and x in low_b):
+                return {
+                    "contradicts": True,
+                    "confidence": "medium",
+                    "explanation": f"Mock AI noted opposing polarity ({x} vs {y}).",
+                }
+        return {"contradicts": False, "confidence": "low", "explanation": ""}
 
 
 class OpenAIProvider(BaseAIProvider):
@@ -208,6 +238,43 @@ class OpenAIProvider(BaseAIProvider):
             ][:8]
         except Exception as e:
             raise AIProviderError(f"OpenAI task suggestion failed: {e}")
+
+    def classify_contradiction(self, statement_a: str, statement_b: str) -> dict[str, Any]:
+        if not self.api_key:
+            raise AIProviderError("OpenAI API key not configured")
+        client = self._get_client()
+        try:
+            response = client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "Given two brief statements, respond with JSON only: "
+                            '{"contradicts": bool, "confidence": "low"|"medium"|"high", "explanation": "brief sentence"}'
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Statement A: {statement_a[:400]}\nStatement B: {statement_b[:400]}",
+                    },
+                ],
+                temperature=0.0,
+                max_tokens=150,
+            )
+            import json as _json
+            raw = response.choices[0].message.content or "{}"
+            parsed = _json.loads(raw)
+            conf = parsed.get("confidence", "low")
+            if conf not in ("low", "medium", "high"):
+                conf = "low"
+            return {
+                "contradicts": bool(parsed.get("contradicts", False)),
+                "confidence": conf,
+                "explanation": str(parsed.get("explanation", ""))[:300],
+            }
+        except Exception as e:
+            raise AIProviderError(f"OpenAI contradiction classification failed: {e}")
 
 
 # Global default provider

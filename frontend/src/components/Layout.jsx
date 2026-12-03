@@ -9,6 +9,7 @@ import {
   FolderGit2,
   CheckSquare,
   FolderKanban,
+  GitCompareArrows,
   LogOut,
   ChevronDown,
   Menu,
@@ -18,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { tasksApi } from '../api/tasks';
+import { contradictionsApi } from '../api/contradictions';
 import { RoleBadge } from './Badge';
 
 export function Layout() {
@@ -33,11 +35,13 @@ export function Layout() {
   const [isWorkspaceDropdownOpen, setIsWorkspaceDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [dueSoonCount, setDueSoonCount] = useState(0);
+  const [contradictionCount, setContradictionCount] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
     if (!activeWorkspace) {
       setDueSoonCount(0);
+      setContradictionCount(0);
       return;
     }
     let cancelled = false;
@@ -48,6 +52,14 @@ export function Layout() {
       })
       .catch(() => {
         if (!cancelled) setDueSoonCount(0);
+      });
+    contradictionsApi
+      .list(activeWorkspace.id, { status: 'suggested' })
+      .then((res) => {
+        if (!cancelled) setContradictionCount(Array.isArray(res) ? res.length : 0);
+      })
+      .catch(() => {
+        if (!cancelled) setContradictionCount(0);
       });
     return () => {
       cancelled = true;
@@ -65,6 +77,12 @@ export function Layout() {
     { to: '/decisions', label: 'Decision Records', icon: GitBranch },
     { to: '/tasks', label: 'Tasks', icon: CheckSquare, badge: dueSoonCount > 0 ? `${dueSoonCount} Due soon` : null },
     { to: '/projects', label: 'Projects', icon: FolderKanban },
+    {
+      to: '/contradictions',
+      label: 'Contradictions',
+      icon: GitCompareArrows,
+      badge: contradictionCount > 0 ? String(contradictionCount) : null,
+    },
     { to: '/ai', label: 'AI Assistant', icon: Bot },
     { to: '/reviews', label: 'Staleness & Conflicts', icon: AlertTriangle },
     { to: '/workspaces', label: 'Workspaces', icon: FolderGit2 },

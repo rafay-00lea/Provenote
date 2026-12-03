@@ -1,5 +1,13 @@
 from app.schemas.auth import Token, TokenPayload
 from app.schemas.ai import AIAnswerResponse, AICitation, AIQuestionRequest
+from app.schemas.contradiction import (
+    ContradictionCandidateRead,
+    ContradictionDetailRead,
+    ContradictionReviewRead,
+    ContradictionReviewRequest,
+    ContradictionScanRequest,
+    ContradictionScanResponse,
+)
 from app.schemas.decision import (
     AuditEventRead,
     DecisionCreate,
@@ -109,4 +117,10 @@ __all__ = [
     "TaskChecklistSyncResponse",
     "TaskSuggestionRead",
     "TaskSuggestionAcceptRequest",
+    "ContradictionCandidateRead",
+    "ContradictionDetailRead",
+    "ContradictionReviewRead",
+    "ContradictionReviewRequest",
+    "ContradictionScanRequest",
+    "ContradictionScanResponse",
 ]

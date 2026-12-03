@@ -18,6 +18,7 @@ import {
 import { useWorkspace } from '../context/WorkspaceContext';
 import { knowledgeApi } from '../api/knowledge';
 import { tasksApi } from '../api/tasks';
+import { contradictionsApi } from '../api/contradictions';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -59,6 +60,7 @@ export function KnowledgeDetailPage() {
   // M11: Task & Project conversion state
   const [suggestions, setSuggestions] = useState([]);
   const [linkedTasks, setLinkedTasks] = useState([]);
+  const [contradictionCount, setContradictionCount] = useState(0);
   const [busySuggestionId, setBusySuggestionId] = useState(null);
   const [isScanningTasks, setIsScanningTasks] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
@@ -77,15 +79,17 @@ export function KnowledgeDetailPage() {
       setEditSources((data.source_references || []).join(', '));
       setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
 
-      // Also fetch full version history, linked tasks, and pending suggestions
-      const [historyData, tasksData, sugData] = await Promise.all([
+      // Also fetch full version history, linked tasks, pending suggestions, and possible contradictions
+      const [historyData, tasksData, sugData, contData] = await Promise.all([
         knowledgeApi.getHistory(activeWorkspace.id, id),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'note', source_id: id }).catch(() => []),
         tasksApi.listNoteSuggestions(activeWorkspace.id, id, 'suggested').catch(() => []),
+        contradictionsApi.list(activeWorkspace.id, { note_id: id, status: 'suggested' }).catch(() => []),
       ]);
       setHistory(Array.isArray(historyData) ? historyData : []);
       setLinkedTasks(Array.isArray(tasksData) ? tasksData : []);
       setSuggestions(Array.isArray(sugData) ? sugData : []);
+      setContradictionCount(Array.isArray(contData) ? contData.length : 0);
     } catch (err) {
       console.error('Failed to load knowledge item detail:', err);
       setError(err.response?.data?.detail || 'Failed to load knowledge item');
@@ -363,6 +367,14 @@ export function KnowledgeDetailPage() {
                     <Badge variant="default" size="md">
                       Superseded
                     </Badge>
+                  )}
+                  {contradictionCount > 0 && (
+                    <Link
+                      to={`/contradictions?note_id=${item.id}`}
+                      className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition"
+                    >
+                      {contradictionCount} possible contradiction{contradictionCount === 1 ? '' : 's'}
+                    </Link>
                   )}
                 </div>
                 <h1 className="text-2xl font-bold text-slate-900">{item.title}</h1>
