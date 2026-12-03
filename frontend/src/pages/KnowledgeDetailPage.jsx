@@ -19,11 +19,13 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { knowledgeApi } from '../api/knowledge';
 import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
+import { evolutionApi } from '../api/evolution';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
 import { TaskSuggestionPanel } from '../components/TaskSuggestionPanel';
+import { EvolutionTimeline } from '../components/EvolutionTimeline';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -61,6 +63,8 @@ export function KnowledgeDetailPage() {
   const [suggestions, setSuggestions] = useState([]);
   const [linkedTasks, setLinkedTasks] = useState([]);
   const [contradictionCount, setContradictionCount] = useState(0);
+  const [evolution, setEvolution] = useState(null);
+  const [activeTab, setActiveTab] = useState('overview');
   const [busySuggestionId, setBusySuggestionId] = useState(null);
   const [isScanningTasks, setIsScanningTasks] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
@@ -79,17 +83,19 @@ export function KnowledgeDetailPage() {
       setEditSources((data.source_references || []).join(', '));
       setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
 
-      // Also fetch full version history, linked tasks, pending suggestions, and possible contradictions
-      const [historyData, tasksData, sugData, contData] = await Promise.all([
+      // Also fetch full version history, linked tasks, pending suggestions, contradictions, and evolution timeline
+      const [historyData, tasksData, sugData, contData, evoData] = await Promise.all([
         knowledgeApi.getHistory(activeWorkspace.id, id),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'note', source_id: id }).catch(() => []),
         tasksApi.listNoteSuggestions(activeWorkspace.id, id, 'suggested').catch(() => []),
         contradictionsApi.list(activeWorkspace.id, { note_id: id, status: 'suggested' }).catch(() => []),
+        evolutionApi.getNoteEvolution(activeWorkspace.id, data.root_item_id || id).catch(() => null),
       ]);
       setHistory(Array.isArray(historyData) ? historyData : []);
       setLinkedTasks(Array.isArray(tasksData) ? tasksData : []);
       setSuggestions(Array.isArray(sugData) ? sugData : []);
       setContradictionCount(Array.isArray(contData) ? contData.length : 0);
+      setEvolution(evoData);
     } catch (err) {
       console.error('Failed to load knowledge item detail:', err);
       setError(err.response?.data?.detail || 'Failed to load knowledge item');
@@ -177,6 +183,25 @@ export function KnowledgeDetailPage() {
     setIsComparing(true);
     try {
       const diff = await knowledgeApi.compare(activeWorkspace.id, id, compareTargetId);
+      setCompareResult(diff);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to generate version comparison');
+    } finally {
+      setIsComparing(false);
+    }
+  };
+
+  const handleComparePair = async (prevVersionId, currentVersionId) => {
+    setCompareTargetId(prevVersionId);
+    setCompareResult(null);
+    setIsCompareOpen(true);
+    setIsComparing(true);
+    try {
+      const diff = await knowledgeApi.compare(
+        activeWorkspace.id,
+        prevVersionId,
+        currentVersionId || id
+      );
       setCompareResult(diff);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to generate version comparison');
@@ -348,7 +373,43 @@ export function KnowledgeDetailPage() {
 
       {successMsg && <Alert type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
+          onClick={() => setActiveTab('overview')}
+          className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${
+            activeTab === 'overview'
+              ? 'bg-blue-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'evolution'}
+          onClick={() => setActiveTab('evolution')}
+          className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-medium transition ${
+            activeTab === 'evolution'
+              ? 'bg-blue-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <History className="w-4 h-4" /> Evolution ({evolution?.events?.length || 0})
+        </button>
+      </div>
+
+      {activeTab === 'evolution' ? (
+        <EvolutionTimeline
+          events={evolution?.events || []}
+          hasHistoryBeyondInitial={Boolean(evolution?.has_history_beyond_initial)}
+          onCompareVersions={handleComparePair}
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Content Pane */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 space-y-6 shadow-sm">
@@ -556,6 +617,7 @@ export function KnowledgeDetailPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Edit Modal (Creates New Version) */}
       <Modal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} title="Edit Knowledge Item (New Version)" maxWidth="max-w-2xl">
@@ -672,9 +734,27 @@ export function KnowledgeDetailPage() {
 
           {compareResult && (
             <div className="mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3 text-sm">
-              <h4 className="font-semibold text-slate-800">Comparison Output:</h4>
-              <div className="p-3 bg-white rounded border border-slate-100 font-mono text-xs whitespace-pre-wrap">
-                {JSON.stringify(compareResult, null, 2)}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="font-semibold text-slate-800">
+                  Comparison: v{compareResult.version_1?.version_number || '?'} vs v{compareResult.version_2?.version_number || '?'}
+                </h4>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    +{compareResult.lines_added ?? 0} lines
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                    -{compareResult.lines_removed ?? 0} lines
+                  </span>
+                </div>
+              </div>
+              {compareResult.title_changed && (
+                <div className="p-2.5 bg-white rounded border border-amber-200 font-mono text-xs whitespace-pre-wrap">
+                  <div className="font-sans font-semibold text-amber-800 mb-1">Title Diff:</div>
+                  {compareResult.title_diff}
+                </div>
+              )}
+              <div className="p-3 bg-white rounded border border-slate-200 font-mono text-xs whitespace-pre-wrap max-h-72 overflow-y-auto">
+                {compareResult.content_diff || JSON.stringify(compareResult, null, 2)}
               </div>
             </div>
           )}

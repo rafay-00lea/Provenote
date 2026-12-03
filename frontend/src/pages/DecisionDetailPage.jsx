@@ -19,10 +19,12 @@ import { decisionsApi } from '../api/decisions';
 import { knowledgeApi } from '../api/knowledge';
 import { tasksApi } from '../api/tasks';
 import { gapsApi } from '../api/gaps';
+import { evolutionApi } from '../api/evolution';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 import { DecisionStatusBadge, Badge } from '../components/Badge';
+import { EvolutionTimeline } from '../components/EvolutionTimeline';
 
 export function DecisionDetailPage() {
   const { id } = useParams();
@@ -34,6 +36,8 @@ export function DecisionDetailPage() {
   const [workspaceKnowledge, setWorkspaceKnowledge] = useState([]);
   const [linkedTasks, setLinkedTasks] = useState([]);
   const [completeness, setCompleteness] = useState(null);
+  const [evolution, setEvolution] = useState(null);
+  const [activeTab, setActiveTab] = useState('overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
@@ -57,13 +61,14 @@ export function DecisionDetailPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const [dData, eData, hData, kData, tData, cData] = await Promise.all([
+      const [dData, eData, hData, kData, tData, cData, evoData] = await Promise.all([
         decisionsApi.get(activeWorkspace.id, id),
         decisionsApi.listEvidence(activeWorkspace.id, id).catch(() => []),
         decisionsApi.getHistory(activeWorkspace.id, id).catch(() => []),
         knowledgeApi.list(activeWorkspace.id).catch(() => []),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'decision', source_id: id }).catch(() => []),
         gapsApi.getDecisionCompleteness(activeWorkspace.id, id).catch(() => null),
+        evolutionApi.getDecisionEvolution(activeWorkspace.id, id).catch(() => null),
       ]);
 
       setDecision(dData);
@@ -72,6 +77,7 @@ export function DecisionDetailPage() {
       setWorkspaceKnowledge(Array.isArray(kData) ? kData : (kData.items || []));
       setLinkedTasks(Array.isArray(tData) ? tData : []);
       setCompleteness(cData);
+      setEvolution(evoData);
     } catch (err) {
       console.error('Failed to load decision detail:', err);
       setError(err.response?.data?.detail || 'Failed to load decision record');
@@ -90,9 +96,13 @@ export function DecisionDetailPage() {
       const updated = await decisionsApi.updateStatus(activeWorkspace.id, id, newStatus);
       setDecision(updated);
       setSuccessMsg(`Status updated to ${newStatus}`);
-      // Refresh audit history
-      const hData = await decisionsApi.getHistory(activeWorkspace.id, id).catch(() => []);
+      // Refresh audit history & evolution timeline
+      const [hData, evoData] = await Promise.all([
+        decisionsApi.getHistory(activeWorkspace.id, id).catch(() => []),
+        evolutionApi.getDecisionEvolution(activeWorkspace.id, id).catch(() => null),
+      ]);
       setAuditHistory(Array.isArray(hData) ? hData : []);
+      setEvolution(evoData);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to update status');
     } finally {
@@ -219,7 +229,42 @@ export function DecisionDetailPage() {
       {successMsg && <Alert type="success" message={successMsg} onClose={() => setSuccessMsg(null)} />}
       {error && <Alert type="error" message={error} onClose={() => setError(null)} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
+          onClick={() => setActiveTab('overview')}
+          className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${
+            activeTab === 'overview'
+              ? 'bg-purple-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'evolution'}
+          onClick={() => setActiveTab('evolution')}
+          className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-medium transition ${
+            activeTab === 'evolution'
+              ? 'bg-purple-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <History className="w-4 h-4" /> Evolution ({evolution?.events?.length || 0})
+        </button>
+      </div>
+
+      {activeTab === 'evolution' ? (
+        <EvolutionTimeline
+          events={evolution?.events || []}
+          hasHistoryBeyondInitial={Boolean(evolution?.has_history_beyond_initial)}
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Content Pane */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 space-y-6 shadow-sm">
@@ -454,6 +499,7 @@ export function DecisionDetailPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Attach Evidence Modal */}
       <Modal isOpen={isAttachOpen} onClose={() => setIsAttachOpen(false)} title="Attach Evidence Reference" maxWidth="max-w-xl">

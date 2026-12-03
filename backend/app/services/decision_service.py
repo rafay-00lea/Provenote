@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
@@ -140,6 +141,7 @@ class DecisionService:
         now = datetime.now(timezone.utc)
 
         changes = []
+        diff_meta: dict[str, str] = {}
         if update_in.title is not None and update_in.title != decision.title:
             changes.append(f"title changed to '{update_in.title}'")
             decision.title = update_in.title
@@ -153,9 +155,13 @@ class DecisionService:
             update_in.selected_outcome is not None
             and update_in.selected_outcome != decision.selected_outcome
         ):
+            diff_meta["previous_outcome"] = decision.selected_outcome
+            diff_meta["new_outcome"] = update_in.selected_outcome
             changes.append(f"selected_outcome updated to '{update_in.selected_outcome}'")
             decision.selected_outcome = update_in.selected_outcome
         if update_in.rationale is not None and update_in.rationale != decision.rationale:
+            diff_meta["previous_rationale"] = decision.rationale
+            diff_meta["new_rationale"] = update_in.rationale
             changes.append("rationale updated")
             decision.rationale = update_in.rationale
         if update_in.owner_id is not None and update_in.owner_id != decision.owner_id:
@@ -168,6 +174,9 @@ class DecisionService:
         if changes:
             decision.updated_at = now
             session.add(decision)
+            details_text = f"Decision details updated: {'; '.join(changes)}"
+            if diff_meta:
+                details_text = f"{details_text}\n[diff:{json.dumps(diff_meta, sort_keys=True)}]"
 
             audit = AuditEvent(
                 workspace_id=workspace_id,
@@ -175,7 +184,7 @@ class DecisionService:
                 entity_id=decision.id,
                 action="updated",
                 changed_by=current_user.id,
-                details=f"Decision details updated: {'; '.join(changes)}",
+                details=details_text,
                 created_at=now,
                 occurred_at=now,
                 target_type="decision",
@@ -200,11 +209,35 @@ class DecisionService:
         old_status = decision.status
         new_status = status_in.status.value
 
-        if old_status != new_status:
+        if old_status != new_status or status_in.superseded_by_decision_id is not None:
             now = datetime.now(timezone.utc)
+            if status_in.superseded_by_decision_id is not None:
+                if status_in.superseded_by_decision_id == decision.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="A decision cannot supersede itself",
+                    )
+                successor = session.exec(
+                    select(DecisionRecord).where(
+                        DecisionRecord.id == status_in.superseded_by_decision_id,
+                        DecisionRecord.workspace_id == workspace_id,
+                    )
+                ).first()
+                if not successor:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Successor decision not found in this workspace",
+                    )
+
             decision.status = new_status
             decision.updated_at = now
             session.add(decision)
+
+            detail_parts = [f"Status changed from '{old_status}' to '{new_status}'"]
+            if status_in.reason and status_in.reason.strip():
+                detail_parts.append(f"Reason: {status_in.reason.strip()}")
+            if status_in.superseded_by_decision_id is not None:
+                detail_parts.append(f"[superseded_by:{status_in.superseded_by_decision_id}]")
 
             audit = AuditEvent(
                 workspace_id=workspace_id,
@@ -212,7 +245,7 @@ class DecisionService:
                 entity_id=decision.id,
                 action="status_changed",
                 changed_by=current_user.id,
-                details=f"Status changed from '{old_status}' to '{new_status}'",
+                details="; ".join(detail_parts),
                 created_at=now,
                 occurred_at=now,
                 target_type="decision",

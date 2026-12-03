@@ -66,6 +66,8 @@ class DecisionUpdate(BaseModel):
 
 class DecisionStatusUpdate(BaseModel):
     status: DecisionStatus
+    reason: str | None = Field(default=None, max_length=1000)
+    superseded_by_decision_id: uuid.UUID | None = None
 
 class EvidenceCreate(BaseModel):
     knowledge_version_id: uuid.UUID

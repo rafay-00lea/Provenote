@@ -31,6 +31,7 @@ class KnowledgeItemUpdate(KnowledgeItemBase):
     tags: list[str] = Field(default_factory=list)
     source_references: list[str] = Field(default_factory=list)
     review_date: datetime | None = None
+    reason: str | None = Field(default=None, max_length=500)
 
 class KnowledgeItemRead(KnowledgeItemBase):
     model_config = ConfigDict(from_attributes=True)

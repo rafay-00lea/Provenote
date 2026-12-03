@@ -202,6 +202,9 @@ class KnowledgeService:
 
         # Audit: knowledge item updated (FR-117). Body text is NOT stored.
         if changed_by is not None:
+            audit_details: dict[str, str | int] = {"version_number": new_item.version_number}
+            if update_in.reason and update_in.reason.strip():
+                audit_details["reason"] = update_in.reason.strip()
             emit_audit_event(
                 session=session,
                 workspace_id=workspace_id,
@@ -210,7 +213,7 @@ class KnowledgeService:
                 target_type="knowledge",
                 target_id=new_item.id,
                 outcome="success",
-                details={"version_number": new_item.version_number},
+                details=audit_details,
             )
 
         session.commit()
