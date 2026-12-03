@@ -17,6 +17,7 @@ import {
   X,
   Shield,
   Network,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -37,6 +38,7 @@ export function Layout() {
   } = useWorkspace();
   const [isWorkspaceDropdownOpen, setIsWorkspaceDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
   const [dueSoonCount, setDueSoonCount] = useState(0);
   const [contradictionCount, setContradictionCount] = useState(0);
   const [openGapCount, setOpenGapCount] = useState(0);
@@ -86,6 +88,7 @@ export function Layout() {
 
   const navItems = [
     { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/search', label: 'Search', icon: Search },
     { to: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
     { to: '/decisions', label: 'Decision Records', icon: GitBranch },
     { to: '/tasks', label: 'Tasks', icon: CheckSquare, badge: dueSoonCount > 0 ? `${dueSoonCount} Due soon` : null },
@@ -143,7 +146,26 @@ export function Layout() {
         </div>
 
         {/* Workspace Selector Dropdown in Sidebar */}
-        <div className="p-4 border-b border-slate-800/60 relative">
+        <div className="p-4 border-b border-slate-800/60 relative space-y-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = globalSearch.trim();
+              navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
+            }}
+            className="relative"
+          >
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              aria-label="Global workspace search"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              placeholder="Search workspace..."
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-blue-500"
+            />
+          </form>
+          <div>
           <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1.5">
             Active Workspace
           </label>
@@ -162,6 +184,7 @@ export function Layout() {
             </div>
             <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
+          </div>
 
           {isWorkspaceDropdownOpen && (
             <div className="absolute left-4 right-4 top-full mt-1 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-50 py-1.5 overflow-hidden">
