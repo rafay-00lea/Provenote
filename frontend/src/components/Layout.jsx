@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -7,6 +7,8 @@ import {
   Bot,
   AlertTriangle,
   FolderGit2,
+  CheckSquare,
+  FolderKanban,
   LogOut,
   ChevronDown,
   Menu,
@@ -15,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { tasksApi } from '../api/tasks';
 import { RoleBadge } from './Badge';
 
 export function Layout() {
@@ -29,7 +32,27 @@ export function Layout() {
   } = useWorkspace();
   const [isWorkspaceDropdownOpen, setIsWorkspaceDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [dueSoonCount, setDueSoonCount] = useState(0);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!activeWorkspace) {
+      setDueSoonCount(0);
+      return;
+    }
+    let cancelled = false;
+    tasksApi
+      .getReminders(activeWorkspace.id, 3)
+      .then((res) => {
+        if (!cancelled) setDueSoonCount(Array.isArray(res) ? res.length : 0);
+      })
+      .catch(() => {
+        if (!cancelled) setDueSoonCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspace]);
 
   const handleLogout = () => {
     logout();
@@ -40,6 +63,8 @@ export function Layout() {
     { to: '/', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
     { to: '/decisions', label: 'Decision Records', icon: GitBranch },
+    { to: '/tasks', label: 'Tasks', icon: CheckSquare, badge: dueSoonCount > 0 ? `${dueSoonCount} Due soon` : null },
+    { to: '/projects', label: 'Projects', icon: FolderKanban },
     { to: '/ai', label: 'AI Assistant', icon: Bot },
     { to: '/reviews', label: 'Staleness & Conflicts', icon: AlertTriangle },
     { to: '/workspaces', label: 'Workspaces', icon: FolderGit2 },
@@ -154,7 +179,12 @@ export function Layout() {
                 }
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.badge && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500 text-slate-950">
+                    {item.badge}
+                  </span>
+                )}
               </NavLink>
             );
           })}

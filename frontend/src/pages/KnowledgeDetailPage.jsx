@@ -11,13 +11,18 @@ import {
   Tag,
   ExternalLink,
   CheckCircle,
+  CheckSquare,
+  FolderKanban,
+  Sparkles,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { knowledgeApi } from '../api/knowledge';
+import { tasksApi } from '../api/tasks';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
+import { TaskSuggestionPanel } from '../components/TaskSuggestionPanel';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -51,6 +56,14 @@ export function KnowledgeDetailPage() {
   const [compareResult, setCompareResult] = useState(null);
   const [isComparing, setIsComparing] = useState(false);
 
+  // M11: Task & Project conversion state
+  const [suggestions, setSuggestions] = useState([]);
+  const [linkedTasks, setLinkedTasks] = useState([]);
+  const [busySuggestionId, setBusySuggestionId] = useState(null);
+  const [isScanningTasks, setIsScanningTasks] = useState(false);
+  const [isConvertOpen, setIsConvertOpen] = useState(false);
+  const [convertTitle, setConvertTitle] = useState('');
+
   const fetchDetail = useCallback(async () => {
     if (!activeWorkspace || !id) return;
     setIsLoading(true);
@@ -64,9 +77,15 @@ export function KnowledgeDetailPage() {
       setEditSources((data.source_references || []).join(', '));
       setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
 
-      // Also fetch full version history
-      const historyData = await knowledgeApi.getHistory(activeWorkspace.id, id);
+      // Also fetch full version history, linked tasks, and pending suggestions
+      const [historyData, tasksData, sugData] = await Promise.all([
+        knowledgeApi.getHistory(activeWorkspace.id, id),
+        tasksApi.listTasks(activeWorkspace.id, { source_type: 'note', source_id: id }).catch(() => []),
+        tasksApi.listNoteSuggestions(activeWorkspace.id, id, 'suggested').catch(() => []),
+      ]);
       setHistory(Array.isArray(historyData) ? historyData : []);
+      setLinkedTasks(Array.isArray(tasksData) ? tasksData : []);
+      setSuggestions(Array.isArray(sugData) ? sugData : []);
     } catch (err) {
       console.error('Failed to load knowledge item detail:', err);
       setError(err.response?.data?.detail || 'Failed to load knowledge item');
@@ -162,6 +181,73 @@ export function KnowledgeDetailPage() {
     }
   };
 
+  const handleScanSuggestions = async () => {
+    setIsScanningTasks(true);
+    setError(null);
+    try {
+      const res = await tasksApi.scanNoteSuggestions(activeWorkspace.id, id);
+      setSuggestions(Array.isArray(res) ? res : []);
+      setSuccessMsg(`Scanned note: ${res?.length || 0} pending action-item suggestion(s).`);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to scan note for action items');
+    } finally {
+      setIsScanningTasks(false);
+    }
+  };
+
+  const handleAcceptSuggestion = async (suggestionId) => {
+    setBusySuggestionId(suggestionId);
+    try {
+      await tasksApi.acceptSuggestion(activeWorkspace.id, suggestionId, {});
+      setSuccessMsg('Task created from suggestion.');
+      await fetchDetail();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to accept suggestion');
+    } finally {
+      setBusySuggestionId(null);
+    }
+  };
+
+  const handleRejectSuggestion = async (suggestionId) => {
+    setBusySuggestionId(suggestionId);
+    try {
+      await tasksApi.rejectSuggestion(activeWorkspace.id, suggestionId);
+      setSuccessMsg('Suggestion rejected.');
+      await fetchDetail();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to reject suggestion');
+    } finally {
+      setBusySuggestionId(null);
+    }
+  };
+
+  const handleConvertToTask = async (e) => {
+    e.preventDefault();
+    try {
+      await tasksApi.createTaskFromSource(activeWorkspace.id, {
+        source_type: 'note',
+        source_id: id,
+        selected_text: convertTitle.trim() || item.title,
+        title: convertTitle.trim() || `Follow up: ${item.title}`,
+      });
+      setIsConvertOpen(false);
+      setConvertTitle('');
+      setSuccessMsg('Task created and linked to this note.');
+      await fetchDetail();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to convert note to task');
+    }
+  };
+
+  const handleCreateProjectFromNote = async () => {
+    try {
+      const res = await tasksApi.createProjectFromNote(activeWorkspace.id, { note_id: id });
+      navigate(`/projects/${res.project.id}`);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to create project from note');
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="p-8">
@@ -213,6 +299,32 @@ export function KnowledgeDetailPage() {
                   <Archive className="w-4 h-4" /> Archive
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  const sel = typeof window !== 'undefined' ? window.getSelection()?.toString()?.trim() : '';
+                  setConvertTitle(sel || item.title);
+                  setIsConvertOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium transition"
+              >
+                <CheckSquare className="w-4 h-4" /> Convert to Task
+              </button>
+              <button
+                type="button"
+                onClick={handleScanSuggestions}
+                disabled={isScanningTasks}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-medium transition"
+              >
+                <Sparkles className="w-4 h-4" /> {isScanningTasks ? 'Scanning...' : 'Scan Action Items'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateProjectFromNote}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-sm font-medium transition"
+              >
+                <FolderKanban className="w-4 h-4" /> Create Project from Note
+              </button>
             </>
           )}
           {history.length > 1 && (
@@ -314,6 +426,39 @@ export function KnowledgeDetailPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <TaskSuggestionPanel
+            title="Detected Action-Item Suggestions"
+            suggestions={suggestions}
+            isEditor={isEditor}
+            busyId={busySuggestionId}
+            onAccept={handleAcceptSuggestion}
+            onReject={handleRejectSuggestion}
+          />
+
+          {/* Linked Tasks (FR-097) */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <CheckSquare className="w-4 h-4 text-emerald-600" />
+              Linked Tasks ({linkedTasks.length})
+            </h2>
+            {linkedTasks.length === 0 ? (
+              <p className="text-xs text-slate-400">No tasks linked to this note yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {linkedTasks.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-sm">
+                    <Link to={`/tasks/${t.id}`} className="font-medium text-blue-600 hover:underline">
+                      {t.title}
+                    </Link>
+                    <Badge variant={t.status === 'done' ? 'success' : 'default'} size="xs">
+                      {t.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -522,6 +667,29 @@ export function KnowledgeDetailPage() {
             </div>
           )}
         </div>
+      </Modal>
+
+      {/* Convert to Task Modal */}
+      <Modal isOpen={isConvertOpen} onClose={() => setIsConvertOpen(false)} title="Convert Note to Task">
+        <form onSubmit={handleConvertToTask} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Task Title / Selected Text</label>
+            <input
+              required
+              value={convertTitle}
+              onChange={(e) => setConvertTitle(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setIsConvertOpen(false)} className="px-4 py-2 text-sm text-slate-600">
+              Cancel
+            </button>
+            <button type="submit" className="px-4 py-2 text-sm bg-emerald-600 text-white rounded-lg font-medium">
+              Create Linked Task
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

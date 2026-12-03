@@ -44,6 +44,11 @@ class BaseAIProvider(ABC):
         """
         pass
 
+    def suggest_tasks(self, title: str, content: str) -> list[str]:
+        """Optional task suggestion extraction from authorized note content.
+        Returns plain task-description strings (never auto-persisted)."""
+        return []
+
 
 class MockAIProvider(BaseAIProvider):
     """Configurable mock AI provider for offline use, tests, and controlled fixtures."""
@@ -53,12 +58,14 @@ class MockAIProvider(BaseAIProvider):
         self.should_fail: bool = False
         self.error_message: str = "AI provider rate limit reached or service unavailable"
         self.fixed_response: str | None = None
+        self.fixed_task_suggestions: list[str] | None = None
         self.recorded_calls: list[dict[str, Any]] = []
 
     def reset(self) -> None:
         self.should_fail = False
         self.error_message = "AI provider rate limit reached or service unavailable"
         self.fixed_response = None
+        self.fixed_task_suggestions = None
         self.recorded_calls = []
 
     def generate_answer(
@@ -95,6 +102,22 @@ class MockAIProvider(BaseAIProvider):
         primary = context[0]
         answer = f"Based on '{primary.title}' (version {primary.version_number or 1}): {primary.snippet.strip()}"
         return (answer, True)
+
+    def suggest_tasks(self, title: str, content: str) -> list[str]:
+        if self.should_fail:
+            raise AIProviderError(self.error_message)
+        self.recorded_calls.append({"mode": "suggest_tasks", "title": title})
+        if self.fixed_task_suggestions is not None:
+            return list(self.fixed_task_suggestions)
+        suggestions: list[str] = []
+        for raw_line in content.splitlines():
+            line = raw_line.strip().lstrip("-* ").strip()
+            lower = line.lower()
+            if lower.startswith(("need to ", "must ", "follow up:", "next step:")):
+                cleaned = re.sub(r"^(?:follow up|next step)\s*:\s*", "", line, flags=re.I).strip()
+                if cleaned:
+                    suggestions.append(cleaned)
+        return suggestions[:5]
 
 
 class OpenAIProvider(BaseAIProvider):
@@ -159,6 +182,32 @@ class OpenAIProvider(BaseAIProvider):
             return (content, not is_insufficient)
         except Exception as e:
             raise AIProviderError(f"OpenAI API call failed: {e}")
+
+    def suggest_tasks(self, title: str, content: str) -> list[str]:
+        if not self.api_key:
+            raise AIProviderError("OpenAI API key not configured")
+        client = self._get_client()
+        try:
+            response = client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "Extract concrete action items as short single-line bullet points. Output one item per line with no numbering.",
+                    },
+                    {"role": "user", "content": f"Title: {title}\n\n{content[:2000]}"},
+                ],
+                temperature=0.2,
+                max_tokens=250,
+            )
+            raw = response.choices[0].message.content or ""
+            return [
+                ln.strip().lstrip("-*• ").strip()
+                for ln in raw.splitlines()
+                if ln.strip()
+            ][:8]
+        except Exception as e:
+            raise AIProviderError(f"OpenAI task suggestion failed: {e}")
 
 
 # Global default provider

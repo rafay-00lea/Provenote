@@ -11,6 +11,10 @@ import { DecisionDetailPage } from './pages/DecisionDetailPage';
 import { AIAssistantPage } from './pages/AIAssistantPage';
 import { ReviewsPage } from './pages/ReviewsPage';
 import { WorkspacesPage } from './pages/WorkspacesPage';
+import { TasksPage } from './pages/TasksPage';
+import { TaskDetailPage } from './pages/TaskDetailPage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { LoadingSpinner } from './components/Loading';
 
 function ProtectedRoute({ children }) {
@@ -54,6 +58,10 @@ export default function App() {
               <Route path="decisions/:id" element={<DecisionDetailPage />} />
               <Route path="ai" element={<AIAssistantPage />} />
               <Route path="reviews" element={<ReviewsPage />} />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="tasks/:id" element={<TaskDetailPage />} />
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="projects/:id" element={<ProjectDetailPage />} />
               <Route path="workspaces" element={<WorkspacesPage />} />
             </Route>
 

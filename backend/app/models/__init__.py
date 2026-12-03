@@ -1,6 +1,19 @@
 from app.models.decision import AuditEvent, DecisionRecord, DecisionStatus, EvidenceReference
 from app.models.knowledge import KnowledgeItem, KnowledgeVersion
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
+from app.models.task import (
+    Project,
+    ProjectLink,
+    ProjectLinkEntityType,
+    ProjectStatus,
+    Task,
+    TaskEvent,
+    TaskPriority,
+    TaskSourceType,
+    TaskStatus,
+    TaskSuggestion,
+    TaskSuggestionStatus,
+)
 from app.models.user import User
 from app.models.workspace import Membership, Workspace, WorkspaceMember, WorkspaceRole, WorkspaceType
 
@@ -21,4 +34,15 @@ __all__ = [
     "ReviewActionLog",
     "ReviewFlagType",
     "ReviewStatus",
+    "Project",
+    "ProjectLink",
+    "ProjectLinkEntityType",
+    "ProjectStatus",
+    "Task",
+    "TaskEvent",
+    "TaskPriority",
+    "TaskSourceType",
+    "TaskStatus",
+    "TaskSuggestion",
+    "TaskSuggestionStatus",
 ]

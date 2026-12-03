@@ -12,10 +12,12 @@ import {
   ShieldCheck,
   History,
   Tag,
+  CheckSquare,
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { decisionsApi } from '../api/decisions';
 import { knowledgeApi } from '../api/knowledge';
+import { tasksApi } from '../api/tasks';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -29,6 +31,7 @@ export function DecisionDetailPage() {
   const [evidenceList, setEvidenceList] = useState([]);
   const [auditHistory, setAuditHistory] = useState([]);
   const [workspaceKnowledge, setWorkspaceKnowledge] = useState([]);
+  const [linkedTasks, setLinkedTasks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
@@ -52,17 +55,19 @@ export function DecisionDetailPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const [dData, eData, hData, kData] = await Promise.all([
+      const [dData, eData, hData, kData, tData] = await Promise.all([
         decisionsApi.get(activeWorkspace.id, id),
         decisionsApi.listEvidence(activeWorkspace.id, id).catch(() => []),
         decisionsApi.getHistory(activeWorkspace.id, id).catch(() => []),
         knowledgeApi.list(activeWorkspace.id).catch(() => []),
+        tasksApi.listTasks(activeWorkspace.id, { source_type: 'decision', source_id: id }).catch(() => []),
       ]);
 
       setDecision(dData);
       setEvidenceList(Array.isArray(eData) ? eData : []);
       setAuditHistory(Array.isArray(hData) ? hData : []);
       setWorkspaceKnowledge(Array.isArray(kData) ? kData : (kData.items || []));
+      setLinkedTasks(Array.isArray(tData) ? tData : []);
     } catch (err) {
       console.error('Failed to load decision detail:', err);
       setError(err.response?.data?.detail || 'Failed to load decision record');
@@ -88,6 +93,20 @@ export function DecisionDetailPage() {
       setError(err.response?.data?.detail || 'Failed to update status');
     } finally {
       setIsUpdatingStatus(false);
+    }
+  };
+
+  const handleConvertToTask = async () => {
+    try {
+      await tasksApi.createTaskFromSource(activeWorkspace.id, {
+        source_type: 'decision',
+        source_id: id,
+        title: `Action: ${decision.title || decision.decision_question}`,
+      });
+      setSuccessMsg('Follow-up task created and linked to this decision.');
+      await fetchDetail();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to create task from decision');
     }
   };
 
@@ -165,21 +184,30 @@ export function DecisionDetailPage() {
         </Link>
         <div className="flex items-center gap-3">
           {isEditor && (
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-slate-500 font-medium">Status:</span>
-              <select
-                value={decision.status || decision.lifecycle_status}
-                disabled={isUpdatingStatus}
-                onChange={(e) => handleStatusChange(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold focus:ring-2 focus:ring-purple-500/20"
+            <>
+              <button
+                type="button"
+                onClick={handleConvertToTask}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition"
               >
-                <option value="active">Active</option>
-                <option value="proposed">Proposed</option>
-                <option value="under_review">Under Review</option>
-                <option value="superseded">Superseded</option>
-                <option value="revoked">Revoked</option>
-              </select>
-            </div>
+                <CheckSquare className="w-3.5 h-3.5" /> Convert to Task
+              </button>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-slate-500 font-medium">Status:</span>
+                <select
+                  value={decision.status || decision.lifecycle_status}
+                  disabled={isUpdatingStatus}
+                  onChange={(e) => handleStatusChange(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold focus:ring-2 focus:ring-purple-500/20"
+                >
+                  <option value="active">Active</option>
+                  <option value="proposed">Proposed</option>
+                  <option value="under_review">Under Review</option>
+                  <option value="superseded">Superseded</option>
+                  <option value="revoked">Revoked</option>
+                </select>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -326,6 +354,30 @@ export function DecisionDetailPage() {
                   </div>
                 ))}
               </div>
+            )}
+          </div>
+
+          {/* Linked Follow-Up Tasks (FR-097) */}
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-3">
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <CheckSquare className="w-5 h-5 text-emerald-600" />
+              Linked Tasks ({linkedTasks.length})
+            </h2>
+            {linkedTasks.length === 0 ? (
+              <p className="text-xs text-slate-400">No tasks converted from this decision yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {linkedTasks.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 bg-slate-50 text-sm">
+                    <Link to={`/tasks/${t.id}`} className="font-medium text-blue-600 hover:underline">
+                      {t.title}
+                    </Link>
+                    <Badge variant={t.status === 'done' ? 'success' : 'default'} size="xs">
+                      {t.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </div>
