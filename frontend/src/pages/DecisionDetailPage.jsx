@@ -18,6 +18,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { decisionsApi } from '../api/decisions';
 import { knowledgeApi } from '../api/knowledge';
 import { tasksApi } from '../api/tasks';
+import { gapsApi } from '../api/gaps';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -32,6 +33,7 @@ export function DecisionDetailPage() {
   const [auditHistory, setAuditHistory] = useState([]);
   const [workspaceKnowledge, setWorkspaceKnowledge] = useState([]);
   const [linkedTasks, setLinkedTasks] = useState([]);
+  const [completeness, setCompleteness] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
@@ -55,12 +57,13 @@ export function DecisionDetailPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const [dData, eData, hData, kData, tData] = await Promise.all([
+      const [dData, eData, hData, kData, tData, cData] = await Promise.all([
         decisionsApi.get(activeWorkspace.id, id),
         decisionsApi.listEvidence(activeWorkspace.id, id).catch(() => []),
         decisionsApi.getHistory(activeWorkspace.id, id).catch(() => []),
         knowledgeApi.list(activeWorkspace.id).catch(() => []),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'decision', source_id: id }).catch(() => []),
+        gapsApi.getDecisionCompleteness(activeWorkspace.id, id).catch(() => null),
       ]);
 
       setDecision(dData);
@@ -68,6 +71,7 @@ export function DecisionDetailPage() {
       setAuditHistory(Array.isArray(hData) ? hData : []);
       setWorkspaceKnowledge(Array.isArray(kData) ? kData : (kData.items || []));
       setLinkedTasks(Array.isArray(tData) ? tData : []);
+      setCompleteness(cData);
     } catch (err) {
       console.error('Failed to load decision detail:', err);
       setError(err.response?.data?.detail || 'Failed to load decision record');
@@ -384,6 +388,31 @@ export function DecisionDetailPage() {
 
         {/* Sidebar: Audit History */}
         <div className="space-y-6">
+          {completeness && (
+            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900">Decision Completeness</h2>
+                <Badge variant={completeness.is_complete ? 'success' : 'warning'} size="xs">
+                  {completeness.is_complete ? 'Complete' : `${completeness.missing_elements?.length || 0} missing`}
+                </Badge>
+              </div>
+              <ul className="space-y-1.5 text-xs">
+                <li className={completeness.has_rationale ? 'text-emerald-700' : 'text-rose-700 font-medium'}>
+                  {completeness.has_rationale ? '✓ Rationale provided' : '✗ Missing rationale'}
+                </li>
+                <li className={completeness.has_evidence ? 'text-emerald-700' : 'text-rose-700 font-medium'}>
+                  {completeness.has_evidence ? '✓ Evidence linked' : '✗ Missing evidence'}
+                </li>
+                <li className={completeness.has_owner ? 'text-emerald-700' : 'text-rose-700 font-medium'}>
+                  {completeness.has_owner ? '✓ Owner assigned' : '✗ Missing owner'}
+                </li>
+                <li className={completeness.has_review_date ? 'text-emerald-700' : 'text-rose-700 font-medium'}>
+                  {completeness.has_review_date ? '✓ Review date set' : '✗ Missing review date'}
+                </li>
+              </ul>
+            </div>
+          )}
+
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
             <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
               <History className="w-4 h-4 text-slate-700" />

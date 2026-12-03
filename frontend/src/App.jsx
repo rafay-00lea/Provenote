@@ -16,6 +16,7 @@ import { TaskDetailPage } from './pages/TaskDetailPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ContradictionsPage } from './pages/ContradictionsPage';
+import { KnowledgeGapsPage } from './pages/KnowledgeGapsPage';
 import { LoadingSpinner } from './components/Loading';
 
 function ProtectedRoute({ children }) {
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="projects/:id" element={<ProjectDetailPage />} />
               <Route path="contradictions" element={<ContradictionsPage />} />
+              <Route path="gaps" element={<KnowledgeGapsPage />} />
               <Route path="workspaces" element={<WorkspacesPage />} />
             </Route>
 

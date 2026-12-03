@@ -7,6 +7,7 @@ from app.models.contradiction import (
     ContradictionType,
 )
 from app.models.decision import AuditEvent, DecisionRecord, DecisionStatus, EvidenceReference
+from app.models.gap import GapKind, GapReview, GapStatus, KnowledgeGap
 from app.models.knowledge import KnowledgeItem, KnowledgeVersion
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
 from app.models.task import (
@@ -59,4 +60,8 @@ __all__ = [
     "ContradictionReview",
     "ContradictionStatus",
     "ContradictionType",
+    "KnowledgeGap",
+    "GapReview",
+    "GapKind",
+    "GapStatus",
 ]

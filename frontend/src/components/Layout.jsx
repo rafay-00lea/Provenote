@@ -10,6 +10,7 @@ import {
   CheckSquare,
   FolderKanban,
   GitCompareArrows,
+  HelpCircle,
   LogOut,
   ChevronDown,
   Menu,
@@ -20,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
+import { gapsApi } from '../api/gaps';
 import { RoleBadge } from './Badge';
 
 export function Layout() {
@@ -36,12 +38,14 @@ export function Layout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [dueSoonCount, setDueSoonCount] = useState(0);
   const [contradictionCount, setContradictionCount] = useState(0);
+  const [openGapCount, setOpenGapCount] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
     if (!activeWorkspace) {
       setDueSoonCount(0);
       setContradictionCount(0);
+      setOpenGapCount(0);
       return;
     }
     let cancelled = false;
@@ -60,6 +64,14 @@ export function Layout() {
       })
       .catch(() => {
         if (!cancelled) setContradictionCount(0);
+      });
+    gapsApi
+      .list(activeWorkspace.id, { status: 'open' })
+      .then((res) => {
+        if (!cancelled) setOpenGapCount(Array.isArray(res) ? res.length : 0);
+      })
+      .catch(() => {
+        if (!cancelled) setOpenGapCount(0);
       });
     return () => {
       cancelled = true;
@@ -82,6 +94,12 @@ export function Layout() {
       label: 'Contradictions',
       icon: GitCompareArrows,
       badge: contradictionCount > 0 ? String(contradictionCount) : null,
+    },
+    {
+      to: '/gaps',
+      label: 'Knowledge Gaps',
+      icon: HelpCircle,
+      badge: openGapCount > 0 ? String(openGapCount) : null,
     },
     { to: '/ai', label: 'AI Assistant', icon: Bot },
     { to: '/reviews', label: 'Staleness & Conflicts', icon: AlertTriangle },

@@ -8,6 +8,14 @@ from app.schemas.contradiction import (
     ContradictionScanRequest,
     ContradictionScanResponse,
 )
+from app.schemas.gap import (
+    DecisionCompletenessRead,
+    GapEvidenceItem,
+    GapReviewRead,
+    GapReviewRequest,
+    GapScanResponse,
+    KnowledgeGapRead,
+)
 from app.schemas.decision import (
     AuditEventRead,
     DecisionCreate,
@@ -123,4 +131,10 @@ __all__ = [
     "ContradictionReviewRequest",
     "ContradictionScanRequest",
     "ContradictionScanResponse",
+    "DecisionCompletenessRead",
+    "GapEvidenceItem",
+    "GapReviewRead",
+    "GapReviewRequest",
+    "GapScanResponse",
+    "KnowledgeGapRead",
 ]
