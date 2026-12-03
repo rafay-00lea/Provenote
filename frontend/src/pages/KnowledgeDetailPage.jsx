@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { knowledgeApi } from '../api/knowledge';
+import { decisionsApi } from '../api/decisions';
 import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
 import { evolutionApi } from '../api/evolution';
@@ -26,6 +27,7 @@ import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
 import { TaskSuggestionPanel } from '../components/TaskSuggestionPanel';
 import { EvolutionTimeline } from '../components/EvolutionTimeline';
+import { LinksPanel } from '../components/LinksPanel';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -64,6 +66,7 @@ export function KnowledgeDetailPage() {
   const [linkedTasks, setLinkedTasks] = useState([]);
   const [contradictionCount, setContradictionCount] = useState(0);
   const [evolution, setEvolution] = useState(null);
+  const [linkTargets, setLinkTargets] = useState([]);
   const [activeTab, setActiveTab] = useState('overview');
   const [busySuggestionId, setBusySuggestionId] = useState(null);
   const [isScanningTasks, setIsScanningTasks] = useState(false);
@@ -83,19 +86,27 @@ export function KnowledgeDetailPage() {
       setEditSources((data.source_references || []).join(', '));
       setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
 
-      // Also fetch full version history, linked tasks, pending suggestions, contradictions, and evolution timeline
-      const [historyData, tasksData, sugData, contData, evoData] = await Promise.all([
+      // Also fetch full version history, linked tasks, pending suggestions, contradictions, evolution, and link targets
+      const [historyData, tasksData, sugData, contData, evoData, notesList, decsList] = await Promise.all([
         knowledgeApi.getHistory(activeWorkspace.id, id),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'note', source_id: id }).catch(() => []),
         tasksApi.listNoteSuggestions(activeWorkspace.id, id, 'suggested').catch(() => []),
         contradictionsApi.list(activeWorkspace.id, { note_id: id, status: 'suggested' }).catch(() => []),
         evolutionApi.getNoteEvolution(activeWorkspace.id, data.root_item_id || id).catch(() => null),
+        knowledgeApi.list(activeWorkspace.id).catch(() => []),
+        decisionsApi.list(activeWorkspace.id).catch(() => []),
       ]);
       setHistory(Array.isArray(historyData) ? historyData : []);
       setLinkedTasks(Array.isArray(tasksData) ? tasksData : []);
       setSuggestions(Array.isArray(sugData) ? sugData : []);
       setContradictionCount(Array.isArray(contData) ? contData.length : 0);
       setEvolution(evoData);
+      const nArr = Array.isArray(notesList) ? notesList : (notesList?.items || []);
+      const dArr = Array.isArray(decsList) ? decsList : [];
+      setLinkTargets([
+        ...nArr.map((n) => ({ type: 'note', id: n.root_item_id || n.id, title: n.title })),
+        ...dArr.map((d) => ({ type: 'decision', id: d.id, title: d.title })),
+      ]);
     } catch (err) {
       console.error('Failed to load knowledge item detail:', err);
       setError(err.response?.data?.detail || 'Failed to load knowledge item');
@@ -533,6 +544,15 @@ export function KnowledgeDetailPage() {
               </ul>
             )}
           </div>
+
+          <LinksPanel
+            workspaceId={activeWorkspace?.id}
+            entityType="note"
+            entityId={item.id}
+            rootId={item.root_item_id}
+            isEditor={isEditor}
+            availableTargets={linkTargets}
+          />
         </div>
 
         {/* Sidebar: Version History & Cutoff Query */}

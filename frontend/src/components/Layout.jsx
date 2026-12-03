@@ -16,6 +16,7 @@ import {
   Menu,
   X,
   Shield,
+  Network,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -101,6 +102,7 @@ export function Layout() {
       icon: HelpCircle,
       badge: openGapCount > 0 ? String(openGapCount) : null,
     },
+    { to: '/graph', label: 'Knowledge Graph', icon: Network },
     { to: '/ai', label: 'AI Assistant', icon: Bot },
     { to: '/reviews', label: 'Staleness & Conflicts', icon: AlertTriangle },
     { to: '/workspaces', label: 'Workspaces', icon: FolderGit2 },

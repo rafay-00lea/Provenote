@@ -15,6 +15,7 @@ from app.schemas.knowledge import (
     KnowledgeVersionDiffRead,
 )
 from app.services.contradiction_service import ContradictionService
+from app.services.graph_service import GraphService
 from app.services.knowledge_service import KnowledgeService, _item_to_read
 
 logger = logging.getLogger("contradictions")
@@ -42,6 +43,10 @@ def create_knowledge_item(
     item = KnowledgeService.create_item(
         session, workspace_id, item_in, changed_by=current_user.id
     )
+    try:
+        GraphService.sync_wiki_links_for_note(session, workspace_id, item, current_user.id)
+    except Exception:
+        logger.exception("Post-save wiki-link sync failed on create without blocking note save")
     try:
         ContradictionService.scan_workspace(
             session, workspace_id, note_id=item.id, current_user=current_user
@@ -114,6 +119,10 @@ def update_knowledge_item(
     new_item = KnowledgeService.update_item(
         session, workspace_id, item_id, update_in, changed_by=current_user.id
     )
+    try:
+        GraphService.sync_wiki_links_for_note(session, workspace_id, new_item, current_user.id)
+    except Exception:
+        logger.exception("Post-save wiki-link sync failed on update without blocking note save")
     try:
         ContradictionService.scan_workspace(
             session, workspace_id, note_id=new_item.id, current_user=current_user

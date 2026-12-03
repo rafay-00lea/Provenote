@@ -25,6 +25,7 @@ import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 import { DecisionStatusBadge, Badge } from '../components/Badge';
 import { EvolutionTimeline } from '../components/EvolutionTimeline';
+import { LinksPanel } from '../components/LinksPanel';
 
 export function DecisionDetailPage() {
   const { id } = useParams();
@@ -429,6 +430,18 @@ export function DecisionDetailPage() {
               </ul>
             )}
           </div>
+
+          <LinksPanel
+            workspaceId={activeWorkspace?.id}
+            entityType="decision"
+            entityId={decision.id}
+            isEditor={isEditor}
+            availableTargets={workspaceKnowledge.map((k) => ({
+              type: 'note',
+              id: k.root_item_id || k.id,
+              title: k.title,
+            }))}
+          />
         </div>
 
         {/* Sidebar: Audit History */}

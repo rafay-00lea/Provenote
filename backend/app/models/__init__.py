@@ -8,6 +8,12 @@ from app.models.contradiction import (
 )
 from app.models.decision import AuditEvent, DecisionRecord, DecisionStatus, EvidenceReference
 from app.models.gap import GapKind, GapReview, GapStatus, KnowledgeGap
+from app.models.graph import (
+    KnowledgeRelationship,
+    RelationshipEntityType,
+    RelationshipOrigin,
+    RelationshipType,
+)
 from app.models.knowledge import KnowledgeItem, KnowledgeVersion
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
 from app.models.task import (
@@ -64,4 +70,8 @@ __all__ = [
     "GapReview",
     "GapKind",
     "GapStatus",
+    "KnowledgeRelationship",
+    "RelationshipType",
+    "RelationshipEntityType",
+    "RelationshipOrigin",
 ]

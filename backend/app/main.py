@@ -15,6 +15,7 @@ from app.routers.tasks import router as tasks_router
 from app.routers.contradictions import router as contradictions_router
 from app.routers.gaps import router as gaps_router
 from app.routers.evolution import router as evolution_router
+from app.routers.graph import router as graph_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -62,3 +63,4 @@ app.include_router(tasks_router, prefix=settings.API_V1_STR)
 app.include_router(contradictions_router, prefix=settings.API_V1_STR)
 app.include_router(gaps_router, prefix=settings.API_V1_STR)
 app.include_router(evolution_router, prefix=settings.API_V1_STR)
+app.include_router(graph_router, prefix=settings.API_V1_STR)
