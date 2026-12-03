@@ -1,56 +1,73 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, GitBranch, Bot, AlertTriangle, ArrowRight, PlusCircle, CheckCircle } from 'lucide-react';
+import {
+  BookOpen,
+  GitBranch,
+  Bot,
+  AlertTriangle,
+  ArrowRight,
+  PlusCircle,
+  CheckSquare,
+  GitCompareArrows,
+  HelpCircle,
+  Activity,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { knowledgeApi } from '../api/knowledge';
-import { decisionsApi } from '../api/decisions';
-import { reviewsApi } from '../api/reviews';
-import { RoleBadge, DecisionStatusBadge } from '../components/Badge';
+import { dashboardApi } from '../api/dashboard';
+import { RoleBadge } from '../components/Badge';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 
 export function DashboardPage() {
   const { user } = useAuth();
   const { activeWorkspace, currentRole, isEditor } = useWorkspace();
-  const [stats, setStats] = useState({ knowledgeCount: 0, decisionCount: 0, flagCount: 0 });
-  const [recentKnowledge, setRecentKnowledge] = useState([]);
-  const [recentDecisions, setRecentDecisions] = useState([]);
+  const [counts, setCounts] = useState({
+    notes: 0,
+    decisions: 0,
+    open_tasks: 0,
+    pending_reviews: 0,
+    open_contradictions: 0,
+    open_gaps: 0,
+  });
+  const [recentNotes, setRecentNotes] = useState([]);
+  const [activityFeed, setActivityFeed] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    let active = true;
     async function fetchDashboardData() {
       if (!activeWorkspace) return;
-      setIsLoading(true);
-      setError(null);
       try {
-        const [kData, dData, rData] = await Promise.all([
-          knowledgeApi.list(activeWorkspace.id).catch(() => []),
-          decisionsApi.list(activeWorkspace.id).catch(() => []),
-          reviewsApi.list(activeWorkspace.id).catch(() => []),
-        ]);
-
-        const kItems = Array.isArray(kData) ? kData : (kData.items || []);
-        const dItems = Array.isArray(dData) ? dData : (dData.items || []);
-        const rItems = Array.isArray(rData) ? rData : (rData.items || []);
-
-        setStats({
-          knowledgeCount: kItems.length,
-          decisionCount: dItems.length,
-          flagCount: rItems.filter((f) => f.status === 'open').length,
-        });
-
-        setRecentKnowledge(kItems.slice(0, 5));
-        setRecentDecisions(dItems.slice(0, 5));
+        const data = await dashboardApi.get(activeWorkspace.id);
+        if (!active) return;
+        setCounts(
+          data?.counts || {
+            notes: 0,
+            decisions: 0,
+            open_tasks: 0,
+            pending_reviews: 0,
+            open_contradictions: 0,
+            open_gaps: 0,
+          }
+        );
+        setRecentNotes(Array.isArray(data?.recent_notes) ? data.recent_notes : []);
+        setActivityFeed(Array.isArray(data?.activity_feed) ? data.activity_feed : []);
+        setError(null);
       } catch (err) {
-        console.error('Error fetching dashboard data:', err);
-        setError('Failed to load dashboard metrics');
+        if (active) {
+          console.error('Error fetching dashboard data:', err);
+          setError('Failed to load dashboard metrics');
+        }
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     }
     fetchDashboardData();
+    return () => {
+      active = false;
+    };
   }, [activeWorkspace]);
 
   if (!activeWorkspace) {
@@ -60,6 +77,54 @@ export function DashboardPage() {
       </div>
     );
   }
+
+  const isEmptyWorkspace =
+    counts.notes === 0 && counts.decisions === 0 && counts.open_tasks === 0;
+
+  const cards = [
+    {
+      label: 'Recent Notes',
+      value: counts.notes,
+      to: '/knowledge',
+      icon: BookOpen,
+      iconStyle: 'bg-blue-50 text-blue-600',
+    },
+    {
+      label: 'Decision Records',
+      value: counts.decisions,
+      to: '/decisions',
+      icon: GitBranch,
+      iconStyle: 'bg-purple-50 text-purple-600',
+    },
+    {
+      label: 'Open Tasks',
+      value: counts.open_tasks,
+      to: '/tasks',
+      icon: CheckSquare,
+      iconStyle: 'bg-emerald-50 text-emerald-600',
+    },
+    {
+      label: 'Pending Reviews',
+      value: counts.pending_reviews,
+      to: '/reviews',
+      icon: AlertTriangle,
+      iconStyle: 'bg-amber-50 text-amber-600',
+    },
+    {
+      label: 'Open Contradictions',
+      value: counts.open_contradictions,
+      to: '/contradictions',
+      icon: GitCompareArrows,
+      iconStyle: 'bg-rose-50 text-rose-600',
+    },
+    {
+      label: 'Open Gaps',
+      value: counts.open_gaps,
+      to: '/gaps',
+      icon: HelpCircle,
+      iconStyle: 'bg-sky-50 text-sky-600',
+    },
+  ];
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
@@ -107,59 +172,55 @@ export function DashboardPage() {
 
       {error && <Alert type="error" message={error} onClose={() => setError(null)} />}
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-            <BookOpen className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Knowledge Items</div>
-            <div className="text-2xl font-bold text-slate-900">{stats.knowledgeCount}</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
-            <GitBranch className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Decision Records</div>
-            <div className="text-2xl font-bold text-slate-900">{stats.decisionCount}</div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-            <AlertTriangle className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-sm font-medium text-slate-500">Open Review Flags</div>
-            <div className="text-2xl font-bold text-slate-900">{stats.flagCount}</div>
-          </div>
-        </div>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="dashboard-cards">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Link
+              key={card.label}
+              to={card.to}
+              className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:border-blue-300 transition flex items-center gap-4"
+            >
+              <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.iconStyle}`}>
+                <Icon className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-medium text-slate-500">{card.label}</div>
+                <div className="text-2xl font-bold text-slate-900">{card.value}</div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-300" />
+            </Link>
+          );
+        })}
       </div>
+
+      {!isLoading && isEmptyWorkspace && (
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+          <strong>Getting started:</strong> Create your first knowledge note or decision record to populate your workspace timeline, graph, and activity feed.
+        </div>
+      )}
 
       {isLoading ? (
         <LoadingSpinner text="Loading recent activity..." />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Recent Knowledge */}
+          {/* Recent Notes */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-blue-600" />
-                Recent Knowledge Items
+                Recent Notes
               </h2>
               <Link to="/knowledge" className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1">
                 View all <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
-            {recentKnowledge.length === 0 ? (
-              <p className="text-sm text-slate-400 py-6 text-center">No knowledge items recorded yet.</p>
+            {recentNotes.length === 0 ? (
+              <p className="text-sm text-slate-400 py-6 text-center">No knowledge notes recorded yet.</p>
             ) : (
               <div className="divide-y divide-slate-100">
-                {recentKnowledge.map((item) => (
+                {recentNotes.map((item) => (
                   <Link
                     key={item.id}
                     to={`/knowledge/${item.id}`}
@@ -170,7 +231,7 @@ export function DashboardPage() {
                       <p className="text-xs text-slate-400 mt-0.5">Version {item.version_number || 1}</p>
                     </div>
                     <span className="text-xs text-slate-400">
-                      {new Date(item.created_at).toLocaleDateString()}
+                      {new Date(item.updated_at).toLocaleDateString()}
                     </span>
                   </Link>
                 ))}
@@ -178,37 +239,30 @@ export function DashboardPage() {
             )}
           </div>
 
-          {/* Recent Decisions */}
+          {/* Authorized Activity Feed */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-                <GitBranch className="w-5 h-5 text-purple-600" />
-                Recent Decision Records
+                <Activity className="w-5 h-5 text-indigo-600" />
+                Recent Activity Feed ({activityFeed.length})
               </h2>
-              <Link to="/decisions" className="text-sm font-medium text-blue-600 hover:text-blue-700 flex items-center gap-1">
-                View all <ArrowRight className="w-4 h-4" />
-              </Link>
             </div>
-            {recentDecisions.length === 0 ? (
-              <p className="text-sm text-slate-400 py-6 text-center">No decisions recorded yet.</p>
+            {activityFeed.length === 0 ? (
+              <p className="text-sm text-slate-400 py-6 text-center">No authorized activity recorded yet.</p>
             ) : (
-              <div className="divide-y divide-slate-100">
-                {recentDecisions.map((dec) => (
-                  <Link
-                    key={dec.id}
-                    to={`/decisions/${dec.id}`}
-                    className="py-3 flex items-center justify-between hover:bg-slate-50 px-2 rounded-lg transition"
-                  >
+              <ul className="divide-y divide-slate-100" data-testid="activity-feed">
+                {activityFeed.map((ev) => (
+                  <li key={ev.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div>
-                      <h3 className="text-sm font-semibold text-slate-800">{dec.question}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5 truncate max-w-xs">{dec.outcome}</p>
+                      <span className="font-semibold text-slate-800">{ev.summary}</span>
+                      <span className="text-slate-500 ml-2">by {ev.actor_name || 'User'}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <DecisionStatusBadge status={dec.lifecycle_status} />
-                    </div>
-                  </Link>
+                    <time className="text-slate-400 shrink-0">
+                      {new Date(ev.at).toLocaleString()}
+                    </time>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
         </div>
