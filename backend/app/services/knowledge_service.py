@@ -12,6 +12,7 @@ from app.schemas.knowledge import (
     KnowledgeVersionDiffRead,
 )
 from app.services.audit_service import emit_audit_event
+from app.services.content_service import derive_text, validate_content_json
 
 
 def _serialize_list(values: list[str]) -> str:
@@ -72,6 +73,7 @@ def _item_to_read(item: KnowledgeItem) -> KnowledgeItemRead:
         "workspace_id": item.workspace_id,
         "title": item.title,
         "content": item.content,
+        "content_json": getattr(item, "content_json", None),
         "root_item_id": item.root_item_id,
         "version_number": item.version_number,
         "superseded_by_id": item.superseded_by_id,
@@ -98,12 +100,23 @@ class KnowledgeService:
     ) -> KnowledgeItem:
         now = datetime.now(timezone.utc)
         item_id = uuid.uuid4()
+        resolved_json = (
+            validate_content_json(item_in.content_json)
+            if item_in.content_json is not None
+            else None
+        )
+        resolved_content = (
+            (derive_text(resolved_json) or item_in.title)
+            if resolved_json is not None
+            else item_in.content
+        )
 
         item = KnowledgeItem(
             id=item_id,
             workspace_id=workspace_id,
             title=item_in.title,
-            content=item_in.content,
+            content=resolved_content,
+            content_json=resolved_json,
             root_item_id=item_id,
             version_number=1,
             superseded_by_id=None,
@@ -173,12 +186,23 @@ class KnowledgeService:
         now = datetime.now(timezone.utc)
         new_item_id = uuid.uuid4()
         new_version_number = current_item.version_number + 1
+        resolved_json = (
+            validate_content_json(update_in.content_json)
+            if update_in.content_json is not None
+            else None
+        )
+        resolved_content = (
+            (derive_text(resolved_json) or update_in.title)
+            if resolved_json is not None
+            else update_in.content
+        )
 
         new_item = KnowledgeItem(
             id=new_item_id,
             workspace_id=workspace_id,
             title=update_in.title,
-            content=update_in.content,
+            content=resolved_content,
+            content_json=resolved_json,
             root_item_id=current_item.root_item_id,
             version_number=new_version_number,
             superseded_by_id=None,

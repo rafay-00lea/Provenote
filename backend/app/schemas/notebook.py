@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -113,3 +114,37 @@ class PageTreeResponse(BaseModel):
     children_limit: int
     children_offset: int
     notebooks: list[NotebookTreeGroupRead] = Field(default_factory=list)
+
+
+class DraftUpsertRequest(BaseModel):
+    content_json: dict[str, Any]
+    base_version_number: int = Field(ge=1)
+
+
+class DraftRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    root_item_id: uuid.UUID
+    user_id: uuid.UUID
+    content_json: dict[str, Any]
+    base_version_number: int
+    updated_at: datetime
+
+
+class PageVersionCreateRequest(BaseModel):
+    content_json: dict[str, Any]
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    base_version_number: int = Field(ge=1)
+    change_summary: str | None = Field(default=None, max_length=500)
+
+    @field_validator("title")
+    @classmethod
+    def validate_opt_title(cls, v: str | None) -> str | None:
+        if v is not None:
+            s = v.strip()
+            if not s:
+                raise ValueError("Title cannot be empty")
+            return s
+        return v

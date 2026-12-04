@@ -6,7 +6,10 @@ from app.core.db import get_session
 from app.core.deps import get_current_user, require_workspace_access
 from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole
+from app.schemas.knowledge import KnowledgeItemRead
 from app.schemas.notebook import (
+    DraftRead,
+    DraftUpsertRequest,
     NotebookCreate,
     NotebookRead,
     NotebookUpdate,
@@ -15,6 +18,7 @@ from app.schemas.notebook import (
     PageRenameRequest,
     PageTreeItemRead,
     PageTreeResponse,
+    PageVersionCreateRequest,
 )
 from app.services.notebook_service import MAX_TREE_CHILDREN, NotebookService
 
@@ -171,3 +175,50 @@ def restore_page(
     session: Annotated[Session, Depends(get_session)],
 ) -> PageTreeItemRead:
     return NotebookService.restore_page(session, workspace_id, root_id, current_user)
+
+
+@router.put("/pages/{root_id}/draft", response_model=DraftRead)
+def upsert_page_draft(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    draft_in: DraftUpsertRequest,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> DraftRead:
+    """Save/overwrite caller's working draft without creating a version or audit spam (FR-016)."""
+    return NotebookService.upsert_draft(session, workspace_id, root_id, draft_in, current_user)
+
+
+@router.get("/pages/{root_id}/draft", response_model=DraftRead)
+def get_page_draft(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.VIEWER)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> DraftRead:
+    """Return the caller's own working draft for this page (FR-016)."""
+    return NotebookService.get_draft(session, workspace_id, root_id, current_user)
+
+
+@router.post("/pages/{root_id}/versions", response_model=KnowledgeItemRead)
+def create_page_version(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    req: PageVersionCreateRequest,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> KnowledgeItemRead:
+    """Create a new immutable version with optimistic concurrency & change-hash check (FR-030, FR-031)."""
+    return NotebookService.create_page_version(session, workspace_id, root_id, req, current_user)

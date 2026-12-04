@@ -1,10 +1,12 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 class KnowledgeItemBase(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1)
+    content: str = Field(default="")
+    content_json: dict[str, Any] | None = None
 
     @field_validator("title")
     @classmethod
@@ -14,13 +16,11 @@ class KnowledgeItemBase(BaseModel):
             raise ValueError("Title cannot be empty or only whitespace")
         return stripped
 
-    @field_validator("content")
-    @classmethod
-    def validate_content_not_empty(cls, v: str) -> str:
-        stripped = v.strip()
-        if not stripped:
+    @model_validator(mode="after")
+    def validate_content_or_json(self) -> "KnowledgeItemBase":
+        if self.content_json is None and not (self.content or "").strip():
             raise ValueError("Content cannot be empty or only whitespace")
-        return stripped
+        return self
 
 class KnowledgeItemCreate(KnowledgeItemBase):
     tags: list[str] = Field(default_factory=list)

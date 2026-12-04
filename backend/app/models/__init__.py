@@ -15,7 +15,7 @@ from app.models.graph import (
     RelationshipOrigin,
     RelationshipType,
 )
-from app.models.knowledge import KnowledgeItem, KnowledgeVersion
+from app.models.knowledge import KnowledgeItem, KnowledgeVersion, NoteDraft
 from app.models.notebook import Notebook, PageNode
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
 from app.models.task import (
@@ -43,6 +43,7 @@ __all__ = [
     "WorkspaceType",
     "KnowledgeItem",
     "KnowledgeVersion",
+    "NoteDraft",
     "DecisionRecord",
     "DecisionStatus",
     "EvidenceReference",

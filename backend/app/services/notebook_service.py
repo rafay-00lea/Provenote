@@ -9,14 +9,18 @@ Design:
   - Same-workspace validation and cycle prevention enforced before every mutation.
 """
 from datetime import datetime, timezone
+import hashlib
+import json
 import uuid
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
-from app.models.knowledge import KnowledgeItem
+from app.models.knowledge import KnowledgeItem, NoteDraft
 from app.models.notebook import Notebook, PageNode
 from app.models.user import User
-from app.schemas.knowledge import KnowledgeItemCreate, KnowledgeItemUpdate
+from app.schemas.knowledge import KnowledgeItemCreate, KnowledgeItemRead, KnowledgeItemUpdate
 from app.schemas.notebook import (
+    DraftRead,
+    DraftUpsertRequest,
     NotebookCreate,
     NotebookRead,
     NotebookTreeGroupRead,
@@ -26,10 +30,13 @@ from app.schemas.notebook import (
     PageRenameRequest,
     PageTreeItemRead,
     PageTreeResponse,
+    PageVersionCreateRequest,
 )
 from app.services.audit_service import emit_audit_event
+from app.services.content_service import derive_text, validate_content_json
+from app.services.contradiction_service import ContradictionService
 from app.services.graph_service import GraphService
-from app.services.knowledge_service import KnowledgeService, _deserialize_list
+from app.services.knowledge_service import KnowledgeService, _deserialize_list, _item_to_read
 
 MAX_TREE_CHILDREN = 200
 
@@ -644,3 +651,157 @@ class NotebookService:
             children_offset=safe_offset,
             notebooks=groups,
         )
+
+    @staticmethod
+    def upsert_draft(
+        session: Session,
+        workspace_id: uuid.UUID,
+        root_id: uuid.UUID,
+        draft_in: DraftUpsertRequest,
+        current_user: User,
+    ) -> DraftRead:
+        latest = NotebookService._get_latest_by_root(session, workspace_id, root_id)
+        canonical_root = latest.root_item_id
+        validated = validate_content_json(draft_in.content_json)
+
+        existing = session.exec(
+            select(NoteDraft).where(
+                NoteDraft.workspace_id == workspace_id,
+                NoteDraft.root_item_id == canonical_root,
+                NoteDraft.user_id == current_user.id,
+            )
+        ).first()
+        now = datetime.now(timezone.utc)
+        if existing:
+            existing.content_json = validated
+            existing.base_version_number = draft_in.base_version_number
+            existing.updated_at = now
+            session.add(existing)
+            session.commit()
+            session.refresh(existing)
+            return DraftRead.model_validate(existing)
+
+        draft = NoteDraft(
+            workspace_id=workspace_id,
+            root_item_id=canonical_root,
+            user_id=current_user.id,
+            content_json=validated,
+            base_version_number=draft_in.base_version_number,
+            updated_at=now,
+        )
+        session.add(draft)
+        session.commit()
+        session.refresh(draft)
+        return DraftRead.model_validate(draft)
+
+    @staticmethod
+    def get_draft(
+        session: Session,
+        workspace_id: uuid.UUID,
+        root_id: uuid.UUID,
+        current_user: User,
+    ) -> DraftRead:
+        latest = NotebookService._get_latest_by_root(session, workspace_id, root_id)
+        draft = session.exec(
+            select(NoteDraft).where(
+                NoteDraft.workspace_id == workspace_id,
+                NoteDraft.root_item_id == latest.root_item_id,
+                NoteDraft.user_id == current_user.id,
+            )
+        ).first()
+        if not draft:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No draft found for this user and page",
+            )
+        return DraftRead.model_validate(draft)
+
+    @staticmethod
+    def _content_hash(title: str, derived_content: str, content_json: dict | None) -> str:
+        payload = json.dumps(
+            {
+                "title": title,
+                "content": derived_content,
+                "content_json": content_json,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def create_page_version(
+        session: Session,
+        workspace_id: uuid.UUID,
+        root_id: uuid.UUID,
+        req: PageVersionCreateRequest,
+        current_user: User,
+    ) -> KnowledgeItemRead:
+        validated = validate_content_json(req.content_json)
+        latest = NotebookService._get_latest_by_root(session, workspace_id, root_id)
+        canonical_root = latest.root_item_id
+
+        # Optimistic concurrency guard (FR-030, NFR-019)
+        if req.base_version_number != latest.version_number:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "message": "Version conflict: page has been updated since you started editing",
+                    "latest_version_number": latest.version_number,
+                    "latest_version_id": str(latest.id),
+                },
+            )
+
+        target_title = req.title if req.title is not None else latest.title
+        derived = derive_text(validated) or target_title
+        new_hash = NotebookService._content_hash(target_title, derived, validated)
+        old_hash = NotebookService._content_hash(
+            latest.title, latest.content, getattr(latest, "content_json", None)
+        )
+
+        # Delete caller's draft if present
+        caller_draft = session.exec(
+            select(NoteDraft).where(
+                NoteDraft.workspace_id == workspace_id,
+                NoteDraft.root_item_id == canonical_root,
+                NoteDraft.user_id == current_user.id,
+            )
+        ).first()
+
+        if new_hash == old_hash:
+            if caller_draft is not None:
+                session.delete(caller_draft)
+                session.commit()
+            return _item_to_read(latest)
+
+        new_item = KnowledgeService.update_item(
+            session,
+            workspace_id,
+            latest.id,
+            KnowledgeItemUpdate(
+                title=target_title,
+                content=derived,
+                content_json=validated,
+                tags=_deserialize_list(latest.tags),
+                source_references=_deserialize_list(latest.source_references),
+                review_date=latest.review_date,
+                reason=req.change_summary,
+            ),
+            changed_by=current_user.id,
+        )
+        if caller_draft is not None:
+            session.delete(caller_draft)
+            session.commit()
+
+        try:
+            GraphService.sync_wiki_links_for_note(session, workspace_id, new_item, current_user.id)
+        except Exception:
+            pass
+        try:
+            ContradictionService.scan_workspace(
+                session, workspace_id, note_id=new_item.id, current_user=current_user
+            )
+        except Exception:
+            pass
+
+        return _item_to_read(new_item)
