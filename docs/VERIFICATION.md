@@ -10,12 +10,12 @@
 | Suite | Exact Command | Scope Covered | Latest Result |
 |---|---|---|---|
 | **Baseline Integrity Guard** | `backend\.venv\Scripts\python.exe acceptance_guard/verify_integrity.py` | Verifies SHA-256 hashes of all 16 immutable baseline acceptance & fixture files | **PASS** (16/16 `[OK]`) |
-| **Backend Pytest Suite** | `backend\.venv\Scripts\python.exe -m pytest backend/tests -v` | Auth, RBAC, Temporal Knowledge, Decisions/Provenance, Audit Log (M14), Tasks/Projects (M11), Contradictions (M8), Knowledge Gaps (M9), Evolution Timeline (M10), Links & Graph (M5), Grounded AI Hardening (M7), Search (M6), Dashboard (M13) | **PASS** (`154 passed, 2 warnings in 34.29s`) |
-| **Frontend Vitest Suite** | `npm --prefix frontend test -- --run` | Core UI flows + M11 tasks/Kanban, M8 contradiction card, M9 gaps list, M10 timeline, M5 links/impact, M7 AI scope/feedback, M6 search, M13 dashboard cards | **PASS** (`9 files, 26 passed in 4.76s`) |
-| **Frontend Lint (`oxlint`)** | `npm --prefix frontend run lint` | Static lint rules across 56 frontend source/test files | **PASS** (`0 errors, 34 pre-existing warnings, 0 new warnings`) |
+| **Backend Pytest Suite** | `backend\.venv\Scripts\python.exe -m pytest backend/tests -q` | Auth, RBAC, Temporal Knowledge, Decisions/Provenance, Audit Log (M14), Tasks/Projects (M11), Contradictions (M8), Knowledge Gaps (M9), Evolution Timeline (M10), Links & Graph (M5), Grounded AI Hardening (M7), Search (M6), Dashboard (M13), Notebooks/Page Tree/TipTap Content/Drafts/Tags/Templates/Attachments/Restore (M2) | **PASS** (`172 passed, 2 warnings in 37.10s`) |
+| **Frontend Vitest Suite** | `npm --prefix frontend test -- --run` | Core UI flows + M11 tasks/Kanban, M8 contradiction card, M9 gaps list, M10 timeline, M5 links/impact, M7 AI scope/feedback, M6 search, M13 dashboard cards, M2 page tree/TipTap editor/templates/attachments/history | **PASS** (`13 files, 36 passed in 4.96s`) |
+| **Frontend Lint & Build** | `npm --prefix frontend run lint ; npm --prefix frontend run build` | Static lint rules across 66 frontend source/test files + Vite build | **PASS** (`0 errors, 34 warnings`; `vite built in 597ms`) |
 | **PostgreSQL 16 Live E2E** | `backend\.venv\Scripts\python.exe backend/test_live_e2e_integration.py` | 12-point live API + PostgreSQL persistence test (auth, personal/team workspace, versions, decisions, evidence, cutoff retrieval, AI, staleness, controlled errors) | **PASS** (12/12 points `PASS`) |
-| **PostgreSQL 16 Migrations** | `cd backend ; .venv\Scripts\alembic.exe heads ; .venv\Scripts\alembic.exe upgrade head` | Verified chained migrations `a1b2c3d4e5f6` -> `b2c3d4e5f6a7` -> `c3d4e5f6a7b8` -> `d4e5f6a7b8c9` -> `e5f6a7b8c9d0` -> `f6a7b8c9d0e1` (upgrade/downgrade/upgrade) on `PostgresqlImpl` | **PASS** (`f6a7b8c9d0e1 (head)`) |
-| **Presentation Seed Script** | `cd backend ; .venv\Scripts\python.exe scripts/seed_presentation.py` | Executed twice against PostgreSQL `decision_db` | **PASS** (`{'notes': 7, 'decisions': 2, 'relationships': 5}` both runs) |
+| **PostgreSQL 16 Migrations** | `cd backend ; .venv\Scripts\alembic.exe heads ; .venv\Scripts\alembic.exe upgrade head ; .venv\Scripts\alembic.exe downgrade f6a7b8c9d0e1 ; .venv\Scripts\alembic.exe upgrade head` | Verified chained migrations `a1b2c3d4e5f6`..`f6a7b8c9d0e1` plus M2 (`a7b8c9d0e1f2`, `b8c9d0e1f2a3`, `c9d0e1f2a3b4`) on `PostgresqlImpl` | **PASS** (`c9d0e1f2a3b4 (head)`) |
+| **Presentation Seed Script** | `backend\.venv\Scripts\python.exe backend/scripts/seed_presentation.py` | Executed twice against PostgreSQL `decision_db` | **PASS** (`{'notes': 10, 'decisions': 2, 'relationships': 5}` both runs) |
 
 ---
 
@@ -78,9 +78,9 @@ See [TRACEABILITY.md](file:///c:/Users/Splashyy/decision-knowledge-mvp/docs/TRAC
 - **Database Engine:** PostgreSQL 16 (`docker-compose.yml` service `decision_knowledge_db`, database `decision_db`).
 - **Migrations Verified:**
   - `alembic heads` -> `f6a7b8c9d0e1 (head)` (single linear head).
-  - Clean upgrade/downgrade/upgrade verified on `PostgresqlImpl` for `a1b2c3d4e5f6` (M14), `b2c3d4e5f6a7` (M11), `c3d4e5f6a7b8` (M8), `d4e5f6a7b8c9` (M9), `e5f6a7b8c9d0` (M5), and `f6a7b8c9d0e1` (M7).
+  - Clean upgrade/downgrade/upgrade verified on `PostgresqlImpl` for `a1b2c3d4e5f6` (M14) through `f6a7b8c9d0e1` (M7) and M2 migrations `a7b8c9d0e1f2`, `b8c9d0e1f2a3`, `c9d0e1f2a3b4` (downgrade to `f6a7b8c9d0e1` and upgrade back to `c9d0e1f2a3b4 (head)`).
 - **Live E2E Integration (`backend/test_live_e2e_integration.py`):** All 12 integration checks and PostgreSQL table persistence checks exited `0` (`PASS`).
-- **Presentation Seed (`backend/scripts/seed_presentation.py`):** Executed twice sequentially against PostgreSQL `decision_db` with identical output (`{'notes': 7, 'decisions': 2, 'relationships': 5}`), confirming idempotence.
+- **Presentation Seed (`backend/scripts/seed_presentation.py`):** Executed twice sequentially against PostgreSQL `decision_db` with identical output (`{'notes': 10, 'decisions': 2, 'relationships': 5}`), confirming idempotence.
 
 ---
 
@@ -88,4 +88,5 @@ See [TRACEABILITY.md](file:///c:/Users/Splashyy/decision-knowledge-mvp/docs/TRAC
 
 1. **Pytest Database Backend:** `backend/tests/conftest.py` runs unit/integration pytest suites against in-memory SQLite (`sqlite:///:memory:`), while PostgreSQL 16 is verified via Alembic migrations, `test_live_e2e_integration.py`, and `seed_presentation.py`.
 2. **Rule-Based Detection & Mock AI Default:** Contradiction detection (M8), knowledge gap identification (M9), and action-item scanning (M11) are deterministic/rule-based with optional AI enrichment; `AI_PROVIDER` defaults to `"mock"` for deterministic offline execution.
-3. **Planned / Out-of-Scope Capabilities:** Semantic search & embeddings (`FR-060..064`), rich-text WYSIWYG editor & hierarchical notebooks (`FR-014`, `FR-017`), `Admin` RBAC role (`FR-007`, `FR-008`), per-record `is_private` flags (`FR-011`), optimistic concurrency (`FR-030`), idea states & AI evolution narrative (`FR-093`, `FR-095`), AI link/concept suggestions (`FR-054`, `FR-055`), and workspace export/retention/quota governance (`FR-118..123`) remain planned.
+3. **Attachments & Collaboration Scope:** Page attachments use local-disk storage (`STORAGE_DIR`, 5 MB limit) rather than external object storage; real-time multi-user collaborative editing is not implemented (optimistic concurrency `409` conflict protection is used instead).
+4. **Planned / Out-of-Scope Capabilities:** Semantic search & embeddings (`FR-060..064`), `Admin` RBAC role (`FR-007`, `FR-008`), per-record `is_private` flags (`FR-011`), workspace-wide tag rename/merge, idea states & AI evolution narrative (`FR-093`, `FR-095`), AI link/concept suggestions (`FR-054`, `FR-055`), and workspace export/retention/quota governance (`FR-118..123`) remain planned.

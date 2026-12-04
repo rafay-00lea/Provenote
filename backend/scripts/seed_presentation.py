@@ -21,11 +21,13 @@ from app.core.db import engine  # noqa: E402
 from app.models.decision import DecisionRecord, DecisionStatus, EvidenceReference  # noqa: E402
 from app.models.graph import KnowledgeRelationship, RelationshipEntityType, RelationshipType  # noqa: E402
 from app.models.knowledge import KnowledgeItem  # noqa: E402
+from app.models.notebook import Notebook  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole, WorkspaceType  # noqa: E402
 from app.schemas.decision import DecisionCreate, EvidenceCreate  # noqa: E402
 from app.schemas.graph import LinkCreate  # noqa: E402
 from app.schemas.knowledge import KnowledgeItemCreate, KnowledgeItemUpdate  # noqa: E402
+from app.schemas.notebook import NotebookCreate, PageCreate  # noqa: E402
 from app.schemas.user import UserCreate  # noqa: E402
 from app.schemas.workspace import WorkspaceCreate, WorkspaceMemberAdd  # noqa: E402
 from app.services.auth_service import AuthService  # noqa: E402
@@ -33,6 +35,7 @@ from app.services.contradiction_service import ContradictionService  # noqa: E40
 from app.services.decision_service import DecisionService  # noqa: E402
 from app.services.gap_service import GapService  # noqa: E402
 from app.services.graph_service import GraphService  # noqa: E402
+from app.services.notebook_service import NotebookService  # noqa: E402
 from app.services.knowledge_service import KnowledgeService  # noqa: E402
 from app.services.task_service import TaskService  # noqa: E402
 from app.services.workspace_service import WorkspaceService  # noqa: E402
@@ -433,7 +436,85 @@ def seed_presentation() -> dict[str, int]:
             RelationshipType.RELATES_TO,
         )
 
-        # 6. Idempotent scans so demo opens with ready contradictions, gaps, and task suggestions
+        # 6. Idempotent notebook, nested pages, and template-based page (M2)
+        nb = session.exec(
+            select(Notebook).where(
+                Notebook.workspace_id == team_ws.id,
+                Notebook.name == "Product Handbook",
+                Notebook.archived_at.is_(None),
+            )
+        ).first()
+        if not nb:
+            nb_read = NotebookService.create_notebook(
+                session,
+                team_ws.id,
+                NotebookCreate(name="Product Handbook", description="Core engineering & product pages"),
+                editor,
+            )
+            nb = session.get(Notebook, nb_read.id)
+
+        arch_parent = session.exec(
+            select(KnowledgeItem).where(
+                KnowledgeItem.workspace_id == team_ws.id,
+                KnowledgeItem.title == "Architecture Overview",
+                KnowledgeItem.superseded_by_id.is_(None),
+            )
+        ).first()
+        if not arch_parent:
+            parent_page = NotebookService.create_page(
+                session,
+                team_ws.id,
+                PageCreate(
+                    title="Architecture Overview",
+                    notebook_id=nb.id,
+                    content="High-level system architecture and service boundaries.",
+                ),
+                editor,
+            )
+            parent_root_id = parent_page.root_item_id
+        else:
+            parent_root_id = arch_parent.root_item_id
+
+        api_child = session.exec(
+            select(KnowledgeItem).where(
+                KnowledgeItem.workspace_id == team_ws.id,
+                KnowledgeItem.title == "API Contracts",
+                KnowledgeItem.superseded_by_id.is_(None),
+            )
+        ).first()
+        if not api_child:
+            NotebookService.create_page(
+                session,
+                team_ws.id,
+                PageCreate(
+                    title="API Contracts",
+                    notebook_id=nb.id,
+                    parent_root_id=parent_root_id,
+                    content="REST endpoints and schema versioning rules.",
+                ),
+                editor,
+            )
+
+        sync_page = session.exec(
+            select(KnowledgeItem).where(
+                KnowledgeItem.workspace_id == team_ws.id,
+                KnowledgeItem.title == "Weekly Product Sync",
+                KnowledgeItem.superseded_by_id.is_(None),
+            )
+        ).first()
+        if not sync_page:
+            NotebookService.create_page(
+                session,
+                team_ws.id,
+                PageCreate(
+                    title="Weekly Product Sync",
+                    notebook_id=nb.id,
+                    template_key="meeting",
+                ),
+                editor,
+            )
+
+        # 7. Idempotent scans so demo opens with ready contradictions, gaps, and task suggestions
         ContradictionService.scan_workspace(session, team_ws.id, current_user=editor)
         GapService.scan_workspace(session, team_ws.id)
         TaskService.scan_note_suggestions(session, team_ws.id, checklist_note.id, editor)

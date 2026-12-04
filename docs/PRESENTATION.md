@@ -58,15 +58,13 @@ From the repository root (`decision-knowledge-mvp`):
 ### Step 1 — Authentication, Workspaces & Dashboard (M1, M13)
 1. Log in as **`editor@demo.test`** (`DemoPass123!`).
 2. Select **`Product Team`** from the sidebar workspace switcher.
-   - **Expected:** Dashboard (`/`) loads with cards for **Recent Notes (7)**, **Decision Records (2)**, **Open Tasks**, **Pending Reviews**, **Open Contradictions (2)**, and **Open Gaps**, plus the 10 latest authorized activity feed events.
+   - **Expected:** Dashboard (`/`) loads with cards for **Recent Notes (10)**, **Decision Records (2)**, **Open Tasks**, **Pending Reviews**, **Open Contradictions (2)**, and **Open Gaps**, plus the 10 latest authorized activity feed events.
 
-### Step 2 — Temporal Notes, Versioning & Evolution Timeline (M2, M3, M10)
-1. Click **Knowledge Base** -> open **`Pricing strategy`**.
-   - **Expected:** Shows **Version 3** (`Hybrid usage-based pricing`).
-2. Click the **Evolution** tab.
-   - **Expected:** Vertical timeline shows `version_created` (v1 -> v2 -> v3 with recorded change reasons), `superseded` events, and `evidence_added` when attached to **`Adopt Usage-Based Billing`**.
-3. Click **Compare with previous** on v3 (or **Compare Versions**).
-   - **Expected:** Opens the diff view showing exact line additions/removals between v2 and v3 while preserving v1 and v2 untouched.
+### Step 2 — Notebooks, Nested Pages, Templates, TipTap Editor & History (M2, M3, M10)
+1. In the sidebar **Notebooks & Pages** tree, expand **`Product Handbook`** -> **`Architecture Overview`** -> **`API Contracts`** and open **`Weekly Product Sync`** (created from the `meeting` template).
+   - **Expected:** Tree selection navigates to `/knowledge/:id`; the TipTap editor loads the structured blocks, autosaves drafts after 1.5s, supports `/h1 /bullet /numbered /todo /quote /code`, tag chips, and file attachments.
+2. Open **`Pricing strategy`** -> **Version 3** (`Hybrid usage-based pricing`), check **Version History** / **View as of…**, and click **Evolution**.
+   - **Expected:** History shows actor/time/summary with **Compare with current** and confirmed **Restore this version**; **View as of…** retrieves past snapshots or states `"No version recorded before this time"`; Evolution shows `version_created`, `superseded`, and `evidence_added`.
 
 ### Step 3 — Decision Records, Provenance & Completeness (M4, M9)
 1. Click **Decision Records** -> open **`Adopt Usage-Based Billing`**.

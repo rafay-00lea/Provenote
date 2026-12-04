@@ -15,9 +15,9 @@ This document refreshes the Phase 0 audit after completing Blocks B1–B7 and Mo
 
 ### Overall Counts
 - **Functional Requirements (`FR-001`..`FR-123`, total 123):**
-  - **Done:** 59 (48.0%)
-  - **Partial:** 15 (12.2%)
-  - **Missing:** 49 (39.8%)
+  - **Done:** 67 (54.5%)
+  - **Partial:** 13 (10.6%)
+  - **Missing:** 43 (35.0%)
 - **Non-Functional Requirements (`NFR-001`..`NFR-029`, total 29):**
   - **Done:** 11 (37.9%)
   - **Partial:** 7 (24.1%)
@@ -28,8 +28,8 @@ This document refreshes the Phase 0 audit after completing Blocks B1–B7 and Mo
 | Module | Name | Total FRs | Done | Partial | Missing | Done % |
 |---|---|---:|---:|---:|---:|---:|
 | M1 | Identity, Auth, Workspaces & Access | 12 | 4 | 3 | 5 | 33.3% |
-| M2 | Rich Note Capture & Notebooks | 18 | 1 | 3 | 14 | 5.6% |
-| M3 | Immutable Versioning & Temporal History | 8 | 6 | 1 | 1 | 75.0% |
+| M2 | Rich Note Capture & Notebooks | 18 | 8 | 2 | 8 | 44.4% |
+| M3 | Immutable Versioning & Temporal History | 8 | 7 | 1 | 0 | 87.5% |
 | M4 | Decision Records & Provenance | 12 | 4 | 4 | 4 | 33.3% |
 | M5 | Knowledge Graph & Linking | 7 | 5 | 0 | 2 | 71.4% |
 | M6 | Search & Retrieval | 7 | 2 | 2 | 3 | 28.6% |
@@ -41,7 +41,7 @@ This document refreshes the Phase 0 audit after completing Blocks B1–B7 and Mo
 | M12 | Staleness & Review Workflows | 6 | 3 | 0 | 3 | 50.0% |
 | M13 | Dashboard & Analytics | 4 | 2 | 0 | 2 | 50.0% |
 | M14 | Audit, Export & Governance | 7 | 1 | 0 | 6 | 14.3% |
-| **Total** | **All Modules (M1–M14)** | **123** | **59** | **15** | **49** | **48.0%** |
+| **Total** | **All Modules (M1–M14)** | **123** | **67** | **13** | **43** | **54.5%** |
 
 ---
 
@@ -67,14 +67,18 @@ This document refreshes the Phase 0 audit after completing Blocks B1–B7 and Mo
 | ID | Status | Evidence (Files & Executed Passing Tests) |
 |---|---|---|
 | FR-013 | Done | [knowledge.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/models/knowledge.py), [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py); `test_knowledge.py`, `test_version_history_acceptance.py::test_1_create_version_v1` |
-| FR-014 | Partial | [KnowledgeDetailPage.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/pages/KnowledgeDetailPage.jsx); `test_search.py::test_search_urdu_unicode_and_sql_injection_harmless` (plain text/Markdown + Unicode/Urdu supported; rich-text WYSIWYG editor not implemented) |
-| FR-015 | Missing | Markdown shortcuts & Markdown import/export not implemented |
-| FR-016 | Missing | 30s autosave draft & crash recovery not implemented |
-| FR-017 | Missing | Hierarchical notebooks/folders not implemented |
-| FR-018 | Partial | [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py); `test_knowledge.py`, `test_search.py::test_search_filters_latest_only_snippet_and_pagination` (tags & filtering work; tag rename/merge API missing) |
-| FR-019..FR-025 | Missing | Templates, file attachments/object storage, PDF/DOCX extraction, file import, web clipper, OCR, voice transcription not implemented |
-| FR-026 | Partial | [knowledge.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/routers/knowledge.py); `test_knowledge_management.py` (archive implemented; pin/favourite/soft-delete restore not implemented) |
-| FR-027..FR-030 | Missing | Bulk operations, comments/@mentions, per-note sharing, optimistic concurrency `base_version_number` not implemented |
+| FR-014 | Done | [content_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/content_service.py), [PageEditor.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageEditor.jsx); `test_page_content.py::test_derive_text_all_blocks_urdu_and_wiki_links`, `frontend/src/test/page_editor.test.jsx` (TipTap rich-text editor with `content_json`, derived plain `content`, and RTL `dir="auto"` Urdu support) |
+| FR-015 | Missing | Markdown import/export not implemented |
+| FR-016 | Done | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [PageEditor.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageEditor.jsx); `test_page_content.py::test_draft_overwrite_and_author_only_isolation`, `frontend/src/test/page_editor.test.jsx` (1.5s debounced draft autosave + Ctrl+S/60s idle version commit) |
+| FR-017 | Done | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [PageTree.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageTree.jsx); `test_notebooks_pages.py`, `test_notebook_flow.py`, `frontend/src/test/notebooks_tree.test.jsx` |
+| FR-018 | Partial | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [KnowledgeDetailPage.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/pages/KnowledgeDetailPage.jsx); `test_tags_templates.py::test_tags_update_without_empty_version_and_tree_filter` (tag chips & tree/search filtering work; workspace-wide tag rename/merge deferred) |
+| FR-019 | Done | [template_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/template_service.py), [PageTree.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageTree.jsx); `test_tags_templates.py::test_templates_list_and_copy_does_not_mutate_template`, `frontend/src/test/templates_attachments.test.jsx` |
+| FR-020 | Done | [attachment_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/attachment_service.py), [storage_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/storage_service.py), [AttachmentsPanel.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/AttachmentsPanel.jsx); `test_attachments.py`, `frontend/src/test/templates_attachments.test.jsx` (local-disk attachments up to 5 MB) |
+| FR-021..FR-024 | Missing | PDF/DOCX text extraction, bulk file import, web clipper, OCR, voice transcription not implemented |
+| FR-025 | Done | [notebooks.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/routers/notebooks.py); `test_tags_templates.py`, `test_attachments.py`, `test_notebook_flow.py` |
+| FR-026 | Partial | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [PageTree.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageTree.jsx); `test_notebooks_pages.py::test_archive_restore_preserves_history_and_audit_entries`, `test_page_history_restore.py::test_archived_pages_list_and_restore_page` (archive & restore page implemented; pin/favourite not implemented) |
+| FR-027..FR-029 | Missing | Bulk operations, comments/@mentions, per-note sharing not implemented |
+| FR-030 | Done | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [PageEditor.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageEditor.jsx); `test_page_content.py::test_versions_hash_dedup_draft_cleanup_and_two_session_conflict_409`, `frontend/src/test/page_editor.test.jsx` (`base_version_number` 409 conflict protection + UI banner) |
 
 ### M3 — Immutable Versioning & Temporal History (`FR-031`..`FR-038`)
 | ID | Status | Evidence (Files & Executed Passing Tests) |
@@ -82,7 +86,7 @@ This document refreshes the Phase 0 audit after completing Blocks B1–B7 and Mo
 | FR-031 | Done | [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py); `test_version_history_acceptance.py::test_2_update_the_item_and_create_v2`, `test_3_verify_v1_content_remains_unchanged`, `test_audit_log.py::test_knowledge_lifecycle_creates_audit_events` |
 | FR-032 | Done | [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py), [evolution_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/evolution_service.py); `test_version_history_acceptance.py::test_complete_version_history_and_historical_retrieval_flow`, `test_evolution.py::test_note_evolution_ordering_and_all_event_types` |
 | FR-033 | Done | [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py), [KnowledgeDetailPage.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/pages/KnowledgeDetailPage.jsx); `test_knowledge_management.py` |
-| FR-034 | Missing | Explicit restore of earlier version as `vN+1` endpoint not implemented |
+| FR-034 | Done | [notebook_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/notebook_service.py), [PageHistoryPanel.jsx](file:///c:/Users/Splashyy/decision-knowledge-mvp/frontend/src/components/PageHistoryPanel.jsx); `test_page_history_restore.py::test_restore_version_creates_new_version_preserves_history_and_checks_auth`, `test_notebook_flow.py`, `frontend/src/test/page_history.test.jsx` |
 | FR-035 | Partial | [knowledge.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/models/knowledge.py), [contradiction_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/contradiction_service.py); `test_contradiction_rules.py::test_temporal_guard_prevents_flagging_separated_intervals_or_supersession` (`valid_from`/`valid_until` exist; explicit validation UI/endpoint missing) |
 | FR-036 | Done | [knowledge.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/routers/knowledge.py); `test_version_history_acceptance.py::test_4_and_5_request_history_before_v2_timestamp_returns_v1_only`, `test_6_and_7_request_history_after_v2_timestamp_returns_latest_version` |
 | FR-037 | Done | [knowledge_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/knowledge_service.py), [decision_service.py](file:///c:/Users/Splashyy/decision-knowledge-mvp/backend/app/services/decision_service.py); `test_version_history_acceptance.py`, `test_evolution.py::test_decision_evolution_ordering_supersession_and_highlights` |
