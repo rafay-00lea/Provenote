@@ -11,6 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@tiptap/extension-link": "^3.35.1",
+    "@tiptap/extension-task-item": "^3.35.1",
+    "@tiptap/extension-task-list": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "axios": "^1.21.1",
     "lucide-react": "^1.75.0",
     "react": "^19.3.1",

@@ -45,4 +45,19 @@ export const notebooksApi = {
     const res = await api.post(`/workspaces/${workspaceId}/pages/${rootId}/restore-page`);
     return res.data;
   },
+
+  getDraft: async (workspaceId, rootId) => {
+    const res = await api.get(`/workspaces/${workspaceId}/pages/${rootId}/draft`);
+    return res.data;
+  },
+
+  putDraft: async (workspaceId, rootId, data) => {
+    const res = await api.put(`/workspaces/${workspaceId}/pages/${rootId}/draft`, data);
+    return res.data;
+  },
+
+  savePageVersion: async (workspaceId, rootId, data) => {
+    const res = await api.post(`/workspaces/${workspaceId}/pages/${rootId}/versions`, data);
+    return res.data;
+  },
 };

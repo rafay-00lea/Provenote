@@ -22,6 +22,7 @@ import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
 import { evolutionApi } from '../api/evolution';
 import { aiApi } from '../api/ai';
+import { notebooksApi } from '../api/notebooks';
 import { Modal } from '../components/Modal';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
@@ -29,6 +30,7 @@ import { Badge } from '../components/Badge';
 import { TaskSuggestionPanel } from '../components/TaskSuggestionPanel';
 import { EvolutionTimeline } from '../components/EvolutionTimeline';
 import { LinksPanel } from '../components/LinksPanel';
+import { PageEditor } from '../components/PageEditor';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -36,6 +38,7 @@ export function KnowledgeDetailPage() {
   const { activeWorkspace, isEditor } = useWorkspace();
 
   const [item, setItem] = useState(null);
+  const [draft, setDraft] = useState(null);
   const [history, setHistory] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -90,13 +93,14 @@ export function KnowledgeDetailPage() {
       setEditSources((data.source_references || []).join(', '));
       setEditReviewDate(data.review_date ? data.review_date.slice(0, 10) : '');
 
-      // Also fetch full version history, linked tasks, pending suggestions, contradictions, evolution, and link targets
-      const [historyData, tasksData, sugData, contData, evoData, notesList, decsList] = await Promise.all([
+      // Also fetch full version history, linked tasks, pending suggestions, contradictions, evolution, draft, and link targets
+      const [historyData, tasksData, sugData, contData, evoData, draftData, notesList, decsList] = await Promise.all([
         knowledgeApi.getHistory(activeWorkspace.id, id),
         tasksApi.listTasks(activeWorkspace.id, { source_type: 'note', source_id: id }).catch(() => []),
         tasksApi.listNoteSuggestions(activeWorkspace.id, id, 'suggested').catch(() => []),
         contradictionsApi.list(activeWorkspace.id, { note_id: id, status: 'suggested' }).catch(() => []),
         evolutionApi.getNoteEvolution(activeWorkspace.id, data.root_item_id || id).catch(() => null),
+        isEditor ? notebooksApi.getDraft(activeWorkspace.id, data.root_item_id || id).catch(() => null) : Promise.resolve(null),
         knowledgeApi.list(activeWorkspace.id).catch(() => []),
         decisionsApi.list(activeWorkspace.id).catch(() => []),
       ]);
@@ -105,6 +109,7 @@ export function KnowledgeDetailPage() {
       setSuggestions(Array.isArray(sugData) ? sugData : []);
       setContradictionCount(Array.isArray(contData) ? contData.length : 0);
       setEvolution(evoData);
+      setDraft(draftData);
       const nArr = Array.isArray(notesList) ? notesList : (notesList?.items || []);
       const dArr = Array.isArray(decsList) ? decsList : [];
       setLinkTargets([
@@ -117,7 +122,7 @@ export function KnowledgeDetailPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeWorkspace, id]);
+  }, [activeWorkspace, id, isEditor]);
 
   useEffect(() => {
     fetchDetail();
@@ -497,9 +502,30 @@ export function KnowledgeDetailPage() {
             </div>
 
             {/* Body Content */}
-            <div className="prose max-w-none text-slate-700 whitespace-pre-wrap leading-relaxed font-sans">
-              {item.content || <span className="italic text-slate-400">No content provided</span>}
-            </div>
+            <PageEditor
+              key={`${item.id}:${item.version_number || 1}:${draft?.updated_at || ''}`}
+              workspaceId={activeWorkspace?.id}
+              item={item}
+              draft={draft}
+              isEditor={isEditor && !item.superseded_by_id && !item.is_archived}
+              onVersionSaved={(saved) => {
+                setDraft(null);
+                setSuccessMsg('New version saved.');
+                if (saved?.id && saved.id !== id) {
+                  navigate(`/knowledge/${saved.id}`);
+                } else {
+                  fetchDetail();
+                }
+              }}
+              onReloadLatest={(latest) => {
+                setDraft(null);
+                if (latest?.id && latest.id !== id) {
+                  navigate(`/knowledge/${latest.id}`);
+                } else {
+                  fetchDetail();
+                }
+              }}
+            />
 
             {/* Tags & Sources */}
             <div className="space-y-3 pt-6 border-t border-slate-100 text-sm">
