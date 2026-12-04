@@ -31,6 +31,7 @@ import { TaskSuggestionPanel } from '../components/TaskSuggestionPanel';
 import { EvolutionTimeline } from '../components/EvolutionTimeline';
 import { LinksPanel } from '../components/LinksPanel';
 import { PageEditor } from '../components/PageEditor';
+import { AttachmentsPanel } from '../components/AttachmentsPanel';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -79,6 +80,8 @@ export function KnowledgeDetailPage() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [summaryData, setSummaryData] = useState(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const [newTagInput, setNewTagInput] = useState('');
+  const [isUpdatingTags, setIsUpdatingTags] = useState(false);
 
   const fetchDetail = useCallback(async () => {
     if (!activeWorkspace || !id) return;
@@ -315,6 +318,43 @@ export function KnowledgeDetailPage() {
     }
   };
 
+  const handleSaveTags = async (nextTags) => {
+    if (!activeWorkspace || !item) return;
+    setIsUpdatingTags(true);
+    setError(null);
+    try {
+      const updated = await notebooksApi.updatePageTags(
+        activeWorkspace.id,
+        item.root_item_id || item.id,
+        nextTags
+      );
+      setItem(updated);
+      setEditTags((updated.tags || []).join(', '));
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to update tags');
+    } finally {
+      setIsUpdatingTags(false);
+    }
+  };
+
+  const handleAddTag = async (e) => {
+    e.preventDefault();
+    const tag = newTagInput.trim();
+    if (!tag || !item) return;
+    const existing = item.tags || [];
+    if (existing.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+      setNewTagInput('');
+      return;
+    }
+    setNewTagInput('');
+    await handleSaveTags([...existing, tag]);
+  };
+
+  const handleRemoveTag = async (tagToRemove) => {
+    if (!item) return;
+    await handleSaveTags((item.tags || []).filter((t) => t !== tagToRemove));
+  };
+
   if (isLoading) {
     return (
       <div className="p-8">
@@ -531,18 +571,48 @@ export function KnowledgeDetailPage() {
             <div className="space-y-3 pt-6 border-t border-slate-100 text-sm">
               <div>
                 <span className="font-semibold text-slate-700 block mb-1">Tags</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {item.tags && item.tags.length > 0 ? (
                     item.tags.map((t) => (
                       <span
                         key={t}
-                        className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"
                       >
                         #{t}
+                        {isEditor && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag(t)}
+                            disabled={isUpdatingTags}
+                            aria-label={`Remove tag ${t}`}
+                            className="text-slate-400 hover:text-rose-600 ml-0.5"
+                          >
+                            ×
+                          </button>
+                        )}
                       </span>
                     ))
                   ) : (
                     <span className="text-slate-400 text-xs">No tags specified</span>
+                  )}
+                  {isEditor && (
+                    <form onSubmit={handleAddTag} className="inline-flex items-center gap-1 ml-1">
+                      <input
+                        type="text"
+                        value={newTagInput}
+                        onChange={(e) => setNewTagInput(e.target.value)}
+                        placeholder="Add tag..."
+                        aria-label="New tag"
+                        className="px-2 py-0.5 text-xs border border-slate-200 rounded-md w-24 focus:outline-none focus:border-blue-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isUpdatingTags || !newTagInput.trim()}
+                        className="px-2 py-0.5 text-xs rounded-md bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
+                      >
+                        Add
+                      </button>
+                    </form>
                   )}
                 </div>
               </div>
@@ -566,6 +636,12 @@ export function KnowledgeDetailPage() {
               </div>
             </div>
           </div>
+
+          <AttachmentsPanel
+            workspaceId={activeWorkspace?.id}
+            rootId={item.root_item_id || item.id}
+            isEditor={isEditor}
+          />
 
           <TaskSuggestionPanel
             title="Detected Action-Item Suggestions"

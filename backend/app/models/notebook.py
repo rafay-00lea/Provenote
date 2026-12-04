@@ -51,3 +51,23 @@ class PageNode(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class Attachment(SQLModel, table=True):
+    __tablename__ = "attachment"
+    __table_args__ = (
+        UniqueConstraint("storage_key", name="uq_attachment_storage_key"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True, index=True)
+    workspace_id: uuid.UUID = Field(foreign_key="workspace.id", index=True, nullable=False)
+    root_item_id: uuid.UUID = Field(index=True, nullable=False)
+    filename: str = Field(max_length=255, nullable=False)
+    mime: str = Field(max_length=150, nullable=False)
+    size: int = Field(nullable=False)
+    storage_key: str = Field(max_length=255, nullable=False)
+    uploaded_by: uuid.UUID = Field(foreign_key="user.id", index=True, nullable=False)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )

@@ -11,3 +11,4 @@ dist/
 !.env.example
 *.pyc
 .DS_Store
+backend/storage/

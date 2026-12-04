@@ -53,6 +53,7 @@ class PageCreate(BaseModel):
     notebook_id: uuid.UUID | None = None
     parent_root_id: uuid.UUID | None = None
     content: str = Field(default="")
+    template_key: str | None = None
 
     @field_validator("title")
     @classmethod
@@ -90,6 +91,7 @@ class PageTreeItemRead(BaseModel):
     parent_root_id: uuid.UUID | None = None
     position: int = 0
     archived_at: datetime | None = None
+    tags: list[str] = Field(default_factory=list)
     children_total: int = 0
     has_more_children: bool = False
     children: list["PageTreeItemRead"] = Field(default_factory=list)
@@ -148,3 +150,27 @@ class PageVersionCreateRequest(BaseModel):
                 raise ValueError("Title cannot be empty")
             return s
         return v
+
+
+class PageTagsUpdateRequest(BaseModel):
+    tags: list[str] = Field(default_factory=list)
+
+
+class TemplateRead(BaseModel):
+    key: str
+    name: str
+    description: str
+    content_json: dict[str, Any]
+
+
+class AttachmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    root_item_id: uuid.UUID
+    filename: str
+    mime: str
+    size: int
+    uploaded_by: uuid.UUID
+    created_at: datetime

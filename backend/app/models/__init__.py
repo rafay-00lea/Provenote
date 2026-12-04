@@ -16,7 +16,7 @@ from app.models.graph import (
     RelationshipType,
 )
 from app.models.knowledge import KnowledgeItem, KnowledgeVersion, NoteDraft
-from app.models.notebook import Notebook, PageNode
+from app.models.notebook import Attachment, Notebook, PageNode
 from app.models.review import ReviewActionLog, ReviewFlag, ReviewFlagType, ReviewStatus
 from app.models.task import (
     Project,

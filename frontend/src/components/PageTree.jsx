@@ -150,6 +150,9 @@ export function PageTree({ workspaceId, isEditor = false }) {
   const [pageTitle, setPageTitle] = useState('');
   const [pageNotebookId, setPageNotebookId] = useState('');
   const [pageParentRootId, setPageParentRootId] = useState('');
+  const [pageTemplateKey, setPageTemplateKey] = useState('');
+  const [templates, setTemplates] = useState([]);
+  const [tagFilter, setTagFilter] = useState('');
 
   // Rename Modal
   const [renameTarget, setRenameTarget] = useState(null);
@@ -160,10 +163,11 @@ export function PageTree({ workspaceId, isEditor = false }) {
   const [moveNotebookId, setMoveNotebookId] = useState('');
   const [moveParentRootId, setMoveParentRootId] = useState('');
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (overrideTag = tagFilter) => {
     if (!workspaceId) return;
     try {
-      const data = await notebooksApi.getTree(workspaceId);
+      const params = overrideTag?.trim() ? { tag: overrideTag.trim() } : {};
+      const data = await notebooksApi.getTree(workspaceId, params);
       setGroups(Array.isArray(data?.notebooks) ? data.notebooks : []);
       setError(null);
     } catch (err) {
@@ -171,16 +175,21 @@ export function PageTree({ workspaceId, isEditor = false }) {
     } finally {
       setIsLoading(false);
     }
-  }, [workspaceId]);
+  }, [workspaceId, tagFilter]);
 
   useEffect(() => {
     let active = true;
     async function load() {
       if (!workspaceId) return;
       try {
-        const data = await notebooksApi.getTree(workspaceId);
+        const params = tagFilter.trim() ? { tag: tagFilter.trim() } : {};
+        const [data, tplData] = await Promise.all([
+          notebooksApi.getTree(workspaceId, params),
+          notebooksApi.listTemplates?.(workspaceId).catch(() => []) || Promise.resolve([]),
+        ]);
         if (active) {
           setGroups(Array.isArray(data?.notebooks) ? data.notebooks : []);
+          if (Array.isArray(tplData)) setTemplates(tplData);
           setError(null);
         }
       } catch (err) {
@@ -193,7 +202,7 @@ export function PageTree({ workspaceId, isEditor = false }) {
     return () => {
       active = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, tagFilter]);
 
   const toggleKey = (key) => {
     setExpanded((prev) => ({ ...prev, [key]: prev[key] === false }));
@@ -220,8 +229,10 @@ export function PageTree({ workspaceId, isEditor = false }) {
         title: pageTitle.trim(),
         notebook_id: pageNotebookId || null,
         parent_root_id: pageParentRootId || null,
+        template_key: pageTemplateKey || null,
       });
       setPageTitle('');
+      setPageTemplateKey('');
       setIsPageOpen(false);
       await reload();
       if (created?.latest_item_id) {
@@ -309,6 +320,15 @@ export function PageTree({ workspaceId, isEditor = false }) {
       </div>
 
       {error && <Alert type="error" message={error} onClose={() => setError(null)} />}
+
+      <input
+        type="text"
+        aria-label="Filter pages by tag"
+        value={tagFilter}
+        onChange={(e) => setTagFilter(e.target.value)}
+        placeholder="Filter by tag..."
+        className="w-full px-2 py-1 rounded bg-slate-800/70 border border-slate-700 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+      />
 
       {isLoading ? (
         <p className="text-xs text-slate-500 px-1">Loading tree...</p>
@@ -419,6 +439,26 @@ export function PageTree({ workspaceId, isEditor = false }) {
             placeholder="Page title..."
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
           />
+          {templates.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Template (optional)
+              </label>
+              <select
+                aria-label="Page template"
+                value={pageTemplateKey}
+                onChange={(e) => setPageTemplateKey(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
+              >
+                <option value="">Blank page</option>
+                {templates.map((tpl) => (
+                  <option key={tpl.key} value={tpl.key}>
+                    {tpl.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setIsPageOpen(false)} className="px-3 py-1.5 text-sm text-slate-600">
               Cancel

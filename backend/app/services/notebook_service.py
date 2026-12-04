@@ -33,6 +33,13 @@ from app.schemas.notebook import (
     PageVersionCreateRequest,
 )
 from app.services.audit_service import emit_audit_event
+from app.services.template_service import get_template
+from app.services.knowledge_service import (
+    KnowledgeService,
+    _deserialize_list,
+    _item_to_read,
+    _serialize_list,
+)
 from app.services.content_service import derive_text, validate_content_json
 from app.services.contradiction_service import ContradictionService
 from app.services.graph_service import GraphService
@@ -225,11 +232,21 @@ class NotebookService:
         else:
             parent_root_id = None
 
+        content_json = None
+        if page_in.template_key:
+            tpl = get_template(page_in.template_key)
+            if tpl is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Template '{page_in.template_key}' not found",
+                )
+            content_json = tpl["content_json"]
+
         body = page_in.content.strip() or page_in.title
         item = KnowledgeService.create_item(
             session,
             workspace_id,
-            KnowledgeItemCreate(title=page_in.title, content=body),
+            KnowledgeItemCreate(title=page_in.title, content=body, content_json=content_json),
             changed_by=current_user.id,
         )
         try:
@@ -527,6 +544,7 @@ class NotebookService:
         *,
         children_limit: int = MAX_TREE_CHILDREN,
         children_offset: int = 0,
+        tag: str | None = None,
     ) -> PageTreeResponse:
         safe_limit = max(1, min(children_limit, MAX_TREE_CHILDREN))
         safe_offset = max(0, children_offset)
@@ -552,6 +570,13 @@ class NotebookService:
                 )
             ).all()
         )
+        tag_filter = tag.strip().lower() if tag and tag.strip() else None
+        if tag_filter:
+            latest_items = [
+                it
+                for it in latest_items
+                if any(t.lower() == tag_filter for t in _deserialize_list(it.tags))
+            ]
         item_by_root = {it.root_item_id: it for it in latest_items}
 
         page_nodes = list(
@@ -581,6 +606,7 @@ class NotebookService:
                 parent_root_id=pn.parent_root_id,
                 position=pn.position,
                 archived_at=None,
+                tags=_deserialize_list(ki.tags),
             )
 
         # Attach nested children to parents (paginated if > 200)
@@ -612,6 +638,7 @@ class NotebookService:
                         notebook_id=None,
                         parent_root_id=None,
                         position=0,
+                        tags=_deserialize_list(ki.tags),
                     )
                 )
 
@@ -805,3 +832,41 @@ class NotebookService:
             pass
 
         return _item_to_read(new_item)
+
+    @staticmethod
+    def update_page_tags(
+        session: Session,
+        workspace_id: uuid.UUID,
+        root_id: uuid.UUID,
+        tags: list[str],
+        current_user: User,
+    ) -> KnowledgeItemRead:
+        """Update tags on the latest version in-place without creating an empty version."""
+        latest = NotebookService._get_latest_by_root(session, workspace_id, root_id)
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in tags:
+            s = raw.strip()
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                cleaned.append(s)
+
+        old_tags = _deserialize_list(latest.tags)
+        if old_tags != cleaned:
+            latest.tags = _serialize_list(cleaned)
+            latest.updated_at = datetime.now(timezone.utc)
+            session.add(latest)
+            emit_audit_event(
+                session=session,
+                workspace_id=workspace_id,
+                action="page_tags_updated",
+                changed_by=current_user.id,
+                target_type="page",
+                target_id=latest.root_item_id,
+                outcome="success",
+                details={"updated_fields": ["tags"]},
+            )
+            session.commit()
+            session.refresh(latest)
+
+        return _item_to_read(latest)

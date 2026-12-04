@@ -1,6 +1,6 @@
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlmodel import Session
 from app.core.db import get_session
 from app.core.deps import get_current_user, require_workspace_access
@@ -8,6 +8,7 @@ from app.models.user import User
 from app.models.workspace import Workspace, WorkspaceMember, WorkspaceRole
 from app.schemas.knowledge import KnowledgeItemRead
 from app.schemas.notebook import (
+    AttachmentRead,
     DraftRead,
     DraftUpsertRequest,
     NotebookCreate,
@@ -16,11 +17,15 @@ from app.schemas.notebook import (
     PageCreate,
     PageMoveRequest,
     PageRenameRequest,
+    PageTagsUpdateRequest,
     PageTreeItemRead,
     PageTreeResponse,
     PageVersionCreateRequest,
+    TemplateRead,
 )
+from app.services.attachment_service import AttachmentService
 from app.services.notebook_service import MAX_TREE_CHILDREN, NotebookService
+from app.services.template_service import list_templates
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}",
@@ -96,13 +101,26 @@ def get_page_tree(
     session: Annotated[Session, Depends(get_session)],
     children_limit: int = Query(default=MAX_TREE_CHILDREN, ge=1, le=MAX_TREE_CHILDREN),
     children_offset: int = Query(default=0, ge=0),
+    tag: str | None = Query(default=None),
 ) -> PageTreeResponse:
     return NotebookService.get_page_tree(
         session,
         workspace_id,
         children_limit=children_limit,
         children_offset=children_offset,
+        tag=tag,
     )
+
+
+@router.get("/templates", response_model=list[TemplateRead])
+def get_page_templates(
+    workspace_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.VIEWER)),
+    ],
+) -> list[TemplateRead]:
+    return [TemplateRead(**tpl) for tpl in list_templates()]
 
 
 @router.post("/pages", response_model=PageTreeItemRead, status_code=status.HTTP_201_CREATED)
@@ -222,3 +240,97 @@ def create_page_version(
 ) -> KnowledgeItemRead:
     """Create a new immutable version with optimistic concurrency & change-hash check (FR-030, FR-031)."""
     return NotebookService.create_page_version(session, workspace_id, root_id, req, current_user)
+
+
+@router.patch("/pages/{root_id}/tags", response_model=KnowledgeItemRead)
+def update_page_tags(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    req: PageTagsUpdateRequest,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> KnowledgeItemRead:
+    return NotebookService.update_page_tags(session, workspace_id, root_id, req.tags, current_user)
+
+
+@router.post(
+    "/pages/{root_id}/attachments",
+    response_model=AttachmentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_page_attachment(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+    file: UploadFile = File(...),
+) -> AttachmentRead:
+    return await AttachmentService.upload_attachment(
+        session, workspace_id, root_id, file, current_user
+    )
+
+
+@router.get("/pages/{root_id}/attachments", response_model=list[AttachmentRead])
+def list_page_attachments(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.VIEWER)),
+    ],
+    session: Annotated[Session, Depends(get_session)],
+) -> list[AttachmentRead]:
+    return AttachmentService.list_attachments(session, workspace_id, root_id)
+
+
+@router.get("/pages/{root_id}/attachments/{attachment_id}/download")
+def download_page_attachment(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.VIEWER)),
+    ],
+    session: Annotated[Session, Depends(get_session)],
+) -> Response:
+    att, data = AttachmentService.get_attachment_for_download(
+        session, workspace_id, root_id, attachment_id
+    )
+    return Response(
+        content=data,
+        media_type=att.mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="{att.filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete(
+    "/pages/{root_id}/attachments/{attachment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_page_attachment(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    attachment_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> Response:
+    AttachmentService.delete_attachment(
+        session, workspace_id, root_id, attachment_id, current_user
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

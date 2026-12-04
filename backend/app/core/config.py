@@ -25,6 +25,9 @@ class Settings:
     AI_MODEL: str = os.getenv("AI_MODEL", "gpt-4o-mini")
     AI_PROVIDER: str = os.getenv("AI_PROVIDER", "mock")
 
+    # Local-disk attachment storage
+    STORAGE_DIR: str = os.getenv("STORAGE_DIR", str(ROOT_DIR / "storage"))
+
     # CORS
     BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:5173",
