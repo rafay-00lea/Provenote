@@ -327,6 +327,11 @@ class KnowledgeService:
             latest_match = session.exec(query).first()
             if latest_match:
                 return latest_match
+            if cutoff_dt is not None or before_dt is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="No version recorded before this time",
+                )
 
         latest = session.exec(
             select(KnowledgeItem)

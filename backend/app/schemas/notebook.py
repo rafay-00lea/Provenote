@@ -163,6 +163,11 @@ class TemplateRead(BaseModel):
     content_json: dict[str, Any]
 
 
+class PageRestoreRequest(BaseModel):
+    version_number: int = Field(ge=1)
+    base_version_number: int = Field(ge=1)
+
+
 class AttachmentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

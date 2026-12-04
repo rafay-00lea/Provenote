@@ -52,6 +52,8 @@ class KnowledgeItemRead(KnowledgeItemBase):
     created_at: datetime
     updated_at: datetime
     is_latest: bool = True
+    change_summary: str | None = None
+    changed_by_name: str | None = None
 
 class KnowledgeVersionDiffRead(BaseModel):
     version_1: KnowledgeItemRead

@@ -98,4 +98,14 @@ export const notebooksApi = {
   deleteAttachment: async (workspaceId, rootId, attachmentId) => {
     await api.delete(`/workspaces/${workspaceId}/pages/${rootId}/attachments/${attachmentId}`);
   },
+
+  restorePageVersion: async (workspaceId, rootId, data) => {
+    const res = await api.post(`/workspaces/${workspaceId}/pages/${rootId}/restore`, data);
+    return res.data;
+  },
+
+  listArchivedPages: async (workspaceId) => {
+    const res = await api.get(`/workspaces/${workspaceId}/pages/archived`);
+    return res.data;
+  },
 };

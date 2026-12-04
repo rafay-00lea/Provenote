@@ -17,6 +17,7 @@ from app.schemas.notebook import (
     PageCreate,
     PageMoveRequest,
     PageRenameRequest,
+    PageRestoreRequest,
     PageTagsUpdateRequest,
     PageTreeItemRead,
     PageTreeResponse,
@@ -313,6 +314,33 @@ def download_page_attachment(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/pages/archived", response_model=list[PageTreeItemRead])
+def list_archived_pages(
+    workspace_id: uuid.UUID,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.VIEWER)),
+    ],
+    session: Annotated[Session, Depends(get_session)],
+) -> list[PageTreeItemRead]:
+    return NotebookService.list_archived_pages(session, workspace_id)
+
+
+@router.post("/pages/{root_id}/restore", response_model=KnowledgeItemRead)
+def restore_page_version(
+    workspace_id: uuid.UUID,
+    root_id: uuid.UUID,
+    req: PageRestoreRequest,
+    auth_context: Annotated[
+        tuple[Workspace, WorkspaceMember],
+        Depends(require_workspace_access(WorkspaceRole.EDITOR)),
+    ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> KnowledgeItemRead:
+    return NotebookService.restore_page_version(session, workspace_id, root_id, req, current_user)
 
 
 @router.delete(

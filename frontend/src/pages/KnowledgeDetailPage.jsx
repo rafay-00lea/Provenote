@@ -32,6 +32,7 @@ import { EvolutionTimeline } from '../components/EvolutionTimeline';
 import { LinksPanel } from '../components/LinksPanel';
 import { PageEditor } from '../components/PageEditor';
 import { AttachmentsPanel } from '../components/AttachmentsPanel';
+import { PageHistoryPanel } from '../components/PageHistoryPanel';
 
 export function KnowledgeDetailPage() {
   const { id } = useParams();
@@ -54,11 +55,6 @@ export function KnowledgeDetailPage() {
   const [editReviewDate, setEditReviewDate] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [editError, setEditError] = useState(null);
-
-  // Historical Retrieval Filter State
-  const [cutoffTime, setCutoffTime] = useState('');
-  const [historicalData, setHistoricalData] = useState(null);
-  const [isCutoffLoading, setIsCutoffLoading] = useState(false);
 
   // Compare Modal State
   const [isCompareOpen, setIsCompareOpen] = useState(false);
@@ -183,21 +179,6 @@ export function KnowledgeDetailPage() {
       fetchDetail();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to archive item');
-    }
-  };
-
-  const handleHistoricalRetrieval = async () => {
-    if (!cutoffTime) return;
-    setIsCutoffLoading(true);
-    try {
-      const res = await knowledgeApi.get(activeWorkspace.id, id, {
-        cutoff_time: new Date(cutoffTime).toISOString(),
-      });
-      setHistoricalData(res);
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Historical record not found before cutoff time');
-    } finally {
-      setIsCutoffLoading(false);
     }
   };
 
@@ -686,86 +667,23 @@ export function KnowledgeDetailPage() {
           />
         </div>
 
-        {/* Sidebar: Version History & Cutoff Query */}
+        {/* Sidebar: Page History, Restore & View As Of */}
         <div className="space-y-6">
-          {/* Historical Retrieval Card */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-600" />
-              Historical Retrieval
-            </h2>
-            <p className="text-xs text-slate-500">
-              Query record state at a specific cutoff timestamp to reconstruct past knowledge.
-            </p>
-            <div className="space-y-2">
-              <input
-                type="datetime-local"
-                value={cutoffTime}
-                onChange={(e) => setCutoffTime(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500/20"
-              />
-              <button
-                type="button"
-                onClick={handleHistoricalRetrieval}
-                disabled={!cutoffTime || isCutoffLoading}
-                className="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition disabled:opacity-50"
-              >
-                {isCutoffLoading ? 'Retrieving...' : 'Retrieve as of Cutoff'}
-              </button>
-            </div>
-
-            {historicalData && (
-              <div className="mt-4 p-3 rounded-lg bg-blue-50/50 border border-blue-200 text-xs space-y-1">
-                <div className="font-semibold text-blue-900">Historical Snapshot:</div>
-                <div>Title: {historicalData.title}</div>
-                <div>Version: v{historicalData.version_number}</div>
-                <div>Timestamp: {new Date(historicalData.created_at).toLocaleString()}</div>
-                <div className="text-slate-600 line-clamp-3 mt-1 italic">"{historicalData.content}"</div>
-              </div>
-            )}
-          </div>
-
-          {/* Chronological Version History */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-              <History className="w-4 h-4 text-purple-600" />
-              Version Timeline ({history.length})
-            </h2>
-            <div className="space-y-3">
-              {history.map((v, index) => {
-                const isCurrent = v.id === item.id;
-                return (
-                  <div
-                    key={v.id}
-                    className={`p-3 rounded-lg border transition ${
-                      isCurrent
-                        ? 'border-blue-400 bg-blue-50/30'
-                        : 'border-slate-200 bg-slate-50/50 hover:bg-slate-100/70'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-xs text-slate-800">
-                        Version {v.version_number || index + 1}
-                      </span>
-                      {isCurrent ? (
-                        <span className="text-xs text-blue-600 font-medium">Current</span>
-                      ) : (
-                        <Link
-                          to={`/knowledge/${v.id}`}
-                          className="text-xs text-blue-600 hover:underline"
-                        >
-                          View
-                        </Link>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Recorded: {new Date(v.created_at).toLocaleString()}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <PageHistoryPanel
+            workspaceId={activeWorkspace?.id}
+            item={item}
+            history={history}
+            isEditor={isEditor && !item.superseded_by_id && !item.is_archived}
+            onCompareWithCurrent={handleComparePair}
+            onVersionRestored={(restored) => {
+              setSuccessMsg(`Restored as Version ${restored.version_number}.`);
+              if (restored?.id && restored.id !== id) {
+                navigate(`/knowledge/${restored.id}`);
+              } else {
+                fetchDetail();
+              }
+            }}
+          />
         </div>
       </div>
       )}

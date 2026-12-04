@@ -153,6 +153,8 @@ export function PageTree({ workspaceId, isEditor = false }) {
   const [pageTemplateKey, setPageTemplateKey] = useState('');
   const [templates, setTemplates] = useState([]);
   const [tagFilter, setTagFilter] = useState('');
+  const [archivedPages, setArchivedPages] = useState([]);
+  const [showArchived, setShowArchived] = useState(false);
 
   // Rename Modal
   const [renameTarget, setRenameTarget] = useState(null);
@@ -183,13 +185,15 @@ export function PageTree({ workspaceId, isEditor = false }) {
       if (!workspaceId) return;
       try {
         const params = tagFilter.trim() ? { tag: tagFilter.trim() } : {};
-        const [data, tplData] = await Promise.all([
+        const [data, tplData, archData] = await Promise.all([
           notebooksApi.getTree(workspaceId, params),
           notebooksApi.listTemplates?.(workspaceId).catch(() => []) || Promise.resolve([]),
+          notebooksApi.listArchivedPages?.(workspaceId).catch(() => []) || Promise.resolve([]),
         ]);
         if (active) {
           setGroups(Array.isArray(data?.notebooks) ? data.notebooks : []);
           if (Array.isArray(tplData)) setTemplates(tplData);
+          if (Array.isArray(archData)) setArchivedPages(archData);
           setError(null);
         }
       } catch (err) {
@@ -403,6 +407,46 @@ export function PageTree({ workspaceId, isEditor = false }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {archivedPages.length > 0 && (
+        <div className="pt-2 border-t border-slate-800/70">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className="w-full flex items-center justify-between px-1 py-1 text-[11px] font-medium text-slate-400 hover:text-slate-200"
+          >
+            <span>Archived Pages ({archivedPages.length})</span>
+            {showArchived ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          </button>
+          {showArchived && (
+            <ul className="space-y-1 mt-1">
+              {archivedPages.map((ap) => (
+                <li
+                  key={ap.root_item_id}
+                  className="flex items-center justify-between gap-1 px-1.5 py-1 rounded bg-slate-800/40 text-xs text-slate-400"
+                >
+                  <span className="truncate">{ap.title}</span>
+                  {isEditor && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await notebooksApi.restorePage(workspaceId, ap.root_item_id);
+                        setArchivedPages((prev) =>
+                          prev.filter((x) => x.root_item_id !== ap.root_item_id)
+                        );
+                        await reload();
+                      }}
+                      className="text-[11px] text-blue-400 hover:text-blue-300 shrink-0"
+                    >
+                      Restore page
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

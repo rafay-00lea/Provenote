@@ -158,7 +158,41 @@ def get_knowledge_history(
         until=until,
         since=since,
     )
-    return [_to_read(item) for item in history]
+    from sqlmodel import select as _select
+    import json as _json
+    from app.models.decision import AuditEvent
+
+    reads = [_to_read(item) for item in history]
+    if reads:
+        item_ids = [r.id for r in reads]
+        events = list(
+            session.exec(
+                _select(AuditEvent)
+                .where(AuditEvent.target_id.in_(item_ids))
+                .order_by(AuditEvent.created_at.desc())
+            ).all()
+        )
+        ev_by_item: dict[uuid.UUID, AuditEvent] = {}
+        for ev in events:
+            if ev.target_id and ev.target_id not in ev_by_item:
+                ev_by_item[ev.target_id] = ev
+        user_ids = {ev.changed_by for ev in ev_by_item.values() if ev.changed_by}
+        users = (
+            {u.id: u.full_name for u in session.exec(_select(User).where(User.id.in_(user_ids))).all()}
+            if user_ids
+            else {}
+        )
+        for r in reads:
+            ev = ev_by_item.get(r.id)
+            if ev:
+                r.changed_by_name = users.get(ev.changed_by)
+                if ev.details:
+                    try:
+                        parsed = _json.loads(ev.details)
+                        r.change_summary = parsed.get("reason")
+                    except Exception:
+                        pass
+    return reads
 
 @router.get("/{item_id}/latest", response_model=KnowledgeItemRead)
 def get_latest_knowledge_version(

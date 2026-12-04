@@ -28,6 +28,7 @@ from app.schemas.notebook import (
     PageCreate,
     PageMoveRequest,
     PageRenameRequest,
+    PageRestoreRequest,
     PageTreeItemRead,
     PageTreeResponse,
     PageVersionCreateRequest,
@@ -870,3 +871,124 @@ class NotebookService:
             session.refresh(latest)
 
         return _item_to_read(latest)
+
+    @staticmethod
+    def restore_page_version(
+        session: Session,
+        workspace_id: uuid.UUID,
+        root_id: uuid.UUID,
+        req: PageRestoreRequest,
+        current_user: User,
+    ) -> KnowledgeItemRead:
+        """Create a new immutable version from an older version_number without mutating history."""
+        latest = NotebookService._get_latest_by_root(session, workspace_id, root_id)
+        canonical_root = latest.root_item_id
+
+        if req.base_version_number != latest.version_number:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "message": "Page has a newer version",
+                    "latest_version_number": latest.version_number,
+                    "latest_version_id": str(latest.id),
+                },
+            )
+
+        target = session.exec(
+            select(KnowledgeItem).where(
+                KnowledgeItem.workspace_id == workspace_id,
+                KnowledgeItem.root_item_id == canonical_root,
+                KnowledgeItem.version_number == req.version_number,
+            )
+        ).first()
+        if not target:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Version {req.version_number} not found",
+            )
+
+        new_item = KnowledgeService.update_item(
+            session,
+            workspace_id,
+            latest.id,
+            KnowledgeItemUpdate(
+                title=target.title,
+                content=target.content,
+                content_json=target.content_json,
+                tags=_deserialize_list(latest.tags),
+                source_references=_deserialize_list(latest.source_references),
+                review_date=latest.review_date,
+                reason=f"Restored v{req.version_number}",
+            ),
+            changed_by=current_user.id,
+        )
+
+        caller_draft = session.exec(
+            select(NoteDraft).where(
+                NoteDraft.workspace_id == workspace_id,
+                NoteDraft.root_item_id == canonical_root,
+                NoteDraft.user_id == current_user.id,
+            )
+        ).first()
+        if caller_draft is not None:
+            session.delete(caller_draft)
+
+        emit_audit_event(
+            session=session,
+            workspace_id=workspace_id,
+            action="page_version_restored",
+            changed_by=current_user.id,
+            target_type="page",
+            target_id=canonical_root,
+            outcome="success",
+            details={"version_number": new_item.version_number},
+        )
+        session.commit()
+        session.refresh(new_item)
+        return _item_to_read(new_item)
+
+    @staticmethod
+    def list_archived_pages(
+        session: Session,
+        workspace_id: uuid.UUID,
+    ) -> list[PageTreeItemRead]:
+        archived_nodes = list(
+            session.exec(
+                select(PageNode)
+                .where(
+                    PageNode.workspace_id == workspace_id,
+                    PageNode.archived_at.is_not(None),
+                )
+                .order_by(PageNode.archived_at.desc())
+            ).all()
+        )
+        if not archived_nodes:
+            return []
+        latest_items = list(
+            session.exec(
+                select(KnowledgeItem).where(
+                    KnowledgeItem.workspace_id == workspace_id,
+                    KnowledgeItem.superseded_by_id.is_(None),
+                )
+            ).all()
+        )
+        by_root = {it.root_item_id: it for it in latest_items}
+        results: list[PageTreeItemRead] = []
+        for pn in archived_nodes:
+            ki = by_root.get(pn.root_item_id)
+            if not ki:
+                continue
+            results.append(
+                PageTreeItemRead(
+                    root_item_id=pn.root_item_id,
+                    latest_item_id=ki.id,
+                    title=ki.title,
+                    version_number=ki.version_number,
+                    notebook_id=pn.notebook_id,
+                    parent_root_id=pn.parent_root_id,
+                    position=pn.position,
+                    archived_at=pn.archived_at,
+                    tags=_deserialize_list(ki.tags),
+                )
+            )
+        return results
