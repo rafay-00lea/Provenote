@@ -23,6 +23,7 @@ import {
 import { notebooksApi } from '../api/notebooks';
 import { knowledgeApi } from '../api/knowledge';
 import { resolveInitialContent } from '../utils/tiptapContent';
+import { VoiceDictationControls } from './VoiceDictationControls';
 
 const SLASH_COMMANDS = [
   {
@@ -457,6 +458,12 @@ export function PageEditor({
             >
               <Link2 className="w-4 h-4" />
             </button>
+            <VoiceDictationControls
+              onFinalTranscript={(text) => {
+                if (!editor) return;
+                editor.chain().focus().insertContent(`${text.trim()} `).run();
+              }}
+            />
           </div>
 
           <div className="flex items-center gap-2">

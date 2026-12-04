@@ -18,6 +18,7 @@ import { aiApi } from '../api/ai';
 import { LoadingSpinner } from '../components/Loading';
 import { Alert } from '../components/Alert';
 import { Badge } from '../components/Badge';
+import { VoiceDictationControls } from '../components/VoiceDictationControls';
 
 export function AIAssistantPage() {
   const { activeWorkspace } = useWorkspace();
@@ -173,14 +174,21 @@ export function AIAssistantPage() {
                 }
               }}
             />
-            <button
-              type="submit"
-              disabled={isLoading || !question.trim()}
-              className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition disabled:opacity-50 shadow-sm"
-            >
-              <Send className="w-4 h-4" />
-              Ask AI
-            </button>
+            <div className="flex items-center justify-end gap-2 mt-2">
+              <VoiceDictationControls
+                onFinalTranscript={(text) =>
+                  setQuestion((prev) => (prev ? `${prev.trimEnd()} ${text.trim()}` : text.trim()))
+                }
+              />
+              <button
+                type="submit"
+                disabled={isLoading || !question.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition disabled:opacity-50 shadow-sm"
+              >
+                <Send className="w-4 h-4" />
+                Ask AI
+              </button>
+            </div>
           </div>
         </form>
 
