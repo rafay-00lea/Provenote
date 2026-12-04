@@ -25,6 +25,7 @@ import { tasksApi } from '../api/tasks';
 import { contradictionsApi } from '../api/contradictions';
 import { gapsApi } from '../api/gaps';
 import { RoleBadge } from './Badge';
+import { PageTree } from './PageTree';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -250,6 +251,8 @@ export function Layout() {
             );
           })}
         </nav>
+
+        <PageTree workspaceId={activeWorkspace?.id} isEditor={isEditor} />
 
         {/* User Profile & Logout */}
         <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between">
