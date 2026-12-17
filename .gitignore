@@ -12,3 +12,8 @@ dist/
 *.pyc
 .DS_Store
 backend/storage/
+*.db
+*.sqlite3
+eval/results*.json
+.vscode/
+.idea/
