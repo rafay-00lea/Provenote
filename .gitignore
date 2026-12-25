@@ -17,3 +17,4 @@ backend/storage/
 eval/results*.json
 .vscode/
 .idea/
+.neon
